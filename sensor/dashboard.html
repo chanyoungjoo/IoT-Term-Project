@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AirClass 센서 테스트</title>
+<style>
+  /* ── 기본 ───────────────────────────────────────── */
+  :root {
+    --bg: #f4f6fa; --card: #fff; --line: #e3e7ef; --text: #1d2433; --sub: #6b7385;
+    --blue: #2c5fe6; --orange: #f08a24; --green: #1f9d6b; --red: #e5484d; --purple: #8a5cf6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font-family: "Wanted Sans", "Pretendard", -apple-system, "Apple SD Gothic Neo", sans-serif;
+  }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .desc { color: var(--sub); font-size: 14px; margin: 0 0 20px; }
+
+  /* ── 연결 버튼 줄 ────────────────────────────────── */
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  button {
+    border: 1px solid var(--line); background: var(--card); color: var(--text);
+    padding: 9px 14px; border-radius: 10px; font: inherit; font-size: 14px; cursor: pointer;
+  }
+  button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .status { display: flex; gap: 12px; align-items: center; font-size: 13px; color: var(--sub); margin-left: auto; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #c6ccd8; display: inline-block; margin-right: 5px; }
+  .dot.on { background: var(--green); }
+
+  /* ── 현재값 카드 ─────────────────────────────────── */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .card .label { font-size: 13px; color: var(--sub); }
+  .card .value { font-size: 30px; font-weight: 700; margin: 6px 0 2px; }
+  .card .value small { font-size: 14px; font-weight: 500; color: var(--sub); margin-left: 4px; }
+  .badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eef1f6; color: var(--sub); }
+  .badge.good { background: #e3f5ee; color: var(--green); }
+  .badge.warn { background: #fff1e2; color: var(--orange); }
+  .badge.bad  { background: #fde8e8; color: var(--red); }
+
+  /* ── 그래프 ──────────────────────────────────────── */
+  .charts { display: grid; gap: 12px; }
+  .chart { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .chart h2 { font-size: 15px; margin: 0 0 8px; display: flex; gap: 14px; align-items: center; }
+  .legend { font-size: 12px; font-weight: 400; color: var(--sub); }
+  .legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
+  canvas { width: 100%; height: 180px; display: block; }
+
+  /* ── 로그 ───────────────────────────────────────── */
+  pre#log {
+    background: #151a24; color: #c9d2e3; border-radius: 12px; padding: 12px; height: 120px;
+    overflow: auto; font-size: 12px; margin: 20px 0 0;
+  }
+</style>
+</head>
+<body>
+  <h1>AirClass 센서 테스트 대시보드</h1>
+  <p class="desc">ESP32를 USB로 연결하고 [포트 연결]을 누르세요. PMS7003(PM)과 SCD41(CO₂)을 각각 연결할 수 있어요.</p>
+
+  <div class="toolbar">
+    <button class="primary" id="btnConnect">포트 연결</button>
+    <button id="btnDemo">데모 데이터</button>
+    <button id="btnCsv">CSV 저장</button>
+    <button id="btnClear">초기화</button>
+    <div class="status">
+      <span><span class="dot" id="dotPM"></span>PM 센서</span>
+      <span><span class="dot" id="dotCO2"></span>CO₂ 센서</span>
+    </div>
+  </div>
+
+  <!-- 현재값 카드 -->
+  <div class="cards">
+    <div class="card"><div class="label">PM2.5</div><div class="value" id="vPm25">-<small>㎍/㎥</small></div><span class="badge" id="bPm25">대기 중</span></div>
+    <div class="card"><div class="label">PM10</div><div class="value" id="vPm10">-<small>㎍/㎥</small></div><span class="badge" id="bPm10">대기 중</span></div>
+    <div class="card"><div class="label">CO₂</div><div class="value" id="vCo2">-<small>ppm</small></div><span class="badge" id="bCo2">대기 중</span></div>
+    <div class="card"><div class="label">온도 · 습도</div><div class="value" id="vTh">-</div><span class="badge" id="bTh">SCD41 측정값</span></div>
+  </div>
+
+  <!-- 그래프 -->
+  <div class="charts">
+    <div class="chart"><h2>미세먼지 <span class="legend"><i style="background:var(--blue)"></i>PM2.5 <i style="background:var(--purple)"></i>PM10 <i style="background:var(--red)"></i>나쁨 기준 36</span></h2><canvas id="cPm"></canvas></div>
+    <div class="chart"><h2>CO₂ <span class="legend"><i style="background:var(--green)"></i>CO₂ <i style="background:var(--red)"></i>환기 기준 1,000</span></h2><canvas id="cCo2"></canvas></div>
+    <div class="chart"><h2>온도 · 습도 <span class="legend"><i style="background:var(--orange)"></i>온도(℃) <i style="background:var(--blue)"></i>습도(%)</span></h2><canvas id="cTh"></canvas></div>
+  </div>
+
+  <pre id="log"></pre>
+
+<script>
+// ── 데이터 저장소 ─────────────────────────────────────
+const MAX_POINTS = 600;                    // 그래프에 남길 점 개수 (약 20분)
+const series = { pm25: [], pm10: [], co2: [], temp: [], hum: [] };   // 각 원소: {t: 시각(ms), v: 값}
+const rows = [];                           // CSV 저장용 원본 줄
+const seen = {};                           // 센서별 첫 데이터 수신 여부
+
+// ESP32 출력 한 줄 해석: 'PM,7,12,15' / 'CO2,650,23.1,45.2'
+function parseLine(line) {
+  const p = line.trim().split(',');
+  if (p.length !== 4 || !['PM', 'CO2'].includes(p[0])) return null;
+  const v = p.slice(1).map(Number);
+  if (v.some(Number.isNaN)) return null;
+  return { kind: p[0], v };
+}
+
+function push(key, t, v) {
+  series[key].push({ t, v });
+  if (series[key].length > MAX_POINTS) series[key].shift();
+}
+
+function handleLine(line) {
+  const r = parseLine(line);
+  if (!r) { if (line.trim()) log(line.trim()); return; }   // 안내 문구는 로그 창으로
+  const t = Date.now();
+  rows.push([new Date(t).toISOString(), r.kind, ...r.v]);
+  if (!seen[r.kind]) { seen[r.kind] = true; log(`${r.kind === 'PM' ? 'PM' : 'CO₂'} 데이터 수신 시작`); }
+  if (r.kind === 'PM') {
+    push('pm25', t, r.v[1]); push('pm10', t, r.v[2]);
+    setDot('dotPM', true);
+  } else {
+    push('co2', t, r.v[0]); push('temp', t, r.v[1]); push('hum', t, r.v[2]);
+    setDot('dotCO2', true);
+  }
+  updateCards();
+}
+
+// ── 현재값 카드 ─────────────────────────────────────
+const last = key => series[key].length ? series[key][series[key].length - 1].v : null;
+
+function grade(value, levels) {           // levels: [[상한, 이름, 클래스], ...]
+  for (const [max, name, cls] of levels) if (value <= max) return [name, cls];
+  return levels[levels.length - 1].slice(1);
+}
+const PM25_LEVELS = [[15, '좋음', 'good'], [35, '보통', 'warn'], [75, '나쁨', 'bad'], [Infinity, '매우 나쁨', 'bad']];
+const PM10_LEVELS = [[30, '좋음', 'good'], [80, '보통', 'warn'], [150, '나쁨', 'bad'], [Infinity, '매우 나쁨', 'bad']];
+const CO2_LEVELS  = [[800, '쾌적', 'good'], [1000, '보통', 'warn'], [Infinity, '환기 필요', 'bad']];
+
+function setCard(id, badgeId, value, unit, levels) {
+  if (value === null) return;
+  document.getElementById(id).innerHTML = `${Math.round(value)}<small>${unit}</small>`;
+  const [name, cls] = grade(value, levels);
+  const b = document.getElementById(badgeId);
+  b.textContent = name; b.className = 'badge ' + cls;
+}
+
+function updateCards() {
+  setCard('vPm25', 'bPm25', last('pm25'), '㎍/㎥', PM25_LEVELS);
+  setCard('vPm10', 'bPm10', last('pm10'), '㎍/㎥', PM10_LEVELS);
+  setCard('vCo2', 'bCo2', last('co2'), 'ppm', CO2_LEVELS);
+  if (last('temp') !== null)
+    document.getElementById('vTh').innerHTML =
+      `${last('temp').toFixed(1)}<small>℃</small> ${Math.round(last('hum'))}<small>%</small>`;
+}
+
+// ── 그래프 (라이브러리 없이 canvas로 직접 그리기) ──────────
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+function drawChart(canvasId, lines, limit) {
+  const cv = document.getElementById(canvasId);
+  const dpr = window.devicePixelRatio || 1;
+  const W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const ctx = cv.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = { l: 44, r: 10, t: 8, b: 22 };
+  const all = lines.flatMap(([key]) => series[key]);
+  if (!all.length) {
+    ctx.fillStyle = css('--sub'); ctx.font = '13px sans-serif';
+    ctx.fillText('데이터를 기다리는 중...', pad.l, H / 2);
+    return;
+  }
+
+  // 축 범위: 시간은 데이터 처음~끝, 값은 0(또는 최소)~최대(+기준선)
+  const tMin = Math.min(...all.map(p => p.t)), tMax = Math.max(...all.map(p => p.t), tMin + 1000);
+  let vMin = Math.min(...all.map(p => p.v)), vMax = Math.max(...all.map(p => p.v));
+  if (limit !== null) vMax = Math.max(vMax, limit * 1.1);
+  vMin = vMin >= 0 && vMin < vMax * 0.5 ? 0 : vMin - (vMax - vMin) * 0.1;
+  if (vMax === vMin) vMax = vMin + 1;
+  const x = t => pad.l + (t - tMin) / (tMax - tMin) * (W - pad.l - pad.r);
+  const y = v => pad.t + (1 - (v - vMin) / (vMax - vMin)) * (H - pad.t - pad.b);
+
+  // 눈금선 + y축 숫자
+  ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--sub'); ctx.font = '11px sans-serif'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const v = vMin + (vMax - vMin) * i / 4, yy = y(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, yy); ctx.lineTo(W - pad.r, yy); ctx.stroke();
+    ctx.fillText(Math.round(v), 6, yy + 4);
+  }
+  // x축 시각 (시작, 끝)
+  const hhmm = t => new Date(t).toTimeString().slice(0, 8);
+  ctx.fillText(hhmm(tMin), pad.l, H - 6);
+  ctx.textAlign = 'right'; ctx.fillText(hhmm(tMax), W - pad.r, H - 6); ctx.textAlign = 'left';
+
+  // 기준선 (빨간 점선)
+  if (limit !== null) {
+    ctx.strokeStyle = css('--red'); ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(pad.l, y(limit)); ctx.lineTo(W - pad.r, y(limit)); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // 데이터 선
+  for (const [key, color] of lines) {
+    const pts = series[key];
+    if (!pts.length) continue;
+    ctx.strokeStyle = css(color); ctx.lineWidth = 2;
+    ctx.beginPath();
+    pts.forEach((p, i) => i ? ctx.lineTo(x(p.t), y(p.v)) : ctx.moveTo(x(p.t), y(p.v)));
+    ctx.stroke();
+  }
+}
+
+function drawAll() {
+  drawChart('cPm',  [['pm25', '--blue'], ['pm10', '--purple']], 36);
+  drawChart('cCo2', [['co2', '--green']], 1000);
+  drawChart('cTh',  [['temp', '--orange'], ['hum', '--blue']], null);
+}
+setInterval(drawAll, 1000);               // 1초마다 다시 그리기
+window.addEventListener('resize', drawAll);
+
+// ── USB 시리얼 연결 (Web Serial API, Chrome·Edge) ───────
+async function connectPort() {
+  if (!('serial' in navigator)) {
+    alert('이 브라우저는 Web Serial을 지원하지 않아요. Chrome이나 Edge로 열어 주세요.');
+    return;
+  }
+  try {
+    const port = await navigator.serial.requestPort();   // 포트 선택 창
+    await port.open({ baudRate: 115200 });                // ESP32 MicroPython 기본 속도
+    log('포트 연결됨 → ESP32 리셋 중...');
+    readLoop(port);
+    await resetBoard(port);                               // main.py가 처음부터 실행되게 리셋
+  } catch (e) {
+    log('연결 실패: ' + e.message + ' (MicroPico 등 다른 프로그램이 포트를 쓰고 있지 않은지 확인)');
+  }
+}
+
+// ESP32 자동 리셋: RTS로 EN 핀을 잠깐 LOW로 만들었다가 풀기 (esptool과 같은 방식)
+// DTR은 꺼 둬야 부팅 모드(GPIO0 LOW)로 들어가지 않음
+async function resetBoard(port) {
+  try {
+    await port.setSignals({ dataTerminalReady: false, requestToSend: true });   // EN LOW → 리셋
+    await new Promise(r => setTimeout(r, 150));
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });  // EN HIGH → 실행
+    log('리셋 완료. main.py 출력을 기다리는 중... (안 나오면 보드의 RST 버튼을 눌러 주세요)');
+  } catch (e) {
+    log('자동 리셋 실패: ' + e.message + ' → 보드의 RST 버튼을 눌러 주세요');
+  }
+}
+
+async function readLoop(port) {
+  const decoder = new TextDecoderStream();
+  port.readable.pipeTo(decoder.writable).catch(() => {});
+  const reader = decoder.readable.getReader();
+  let buffer = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const lines = buffer.split('\n');
+      buffer = lines.pop();                 // 마지막 조각은 아직 덜 온 줄
+      lines.forEach(handleLine);
+    }
+  } catch (e) {
+    log('연결 끊김: ' + e.message);
+  }
+}
+
+// ── 데모 데이터 (센서 없이 화면 확인용) ─────────────────
+let demoTimer = null;
+function toggleDemo() {
+  const btn = document.getElementById('btnDemo');
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = null; btn.textContent = '데모 데이터'; return; }
+  let pm = 18, co2 = 650, n = 0;
+  demoTimer = setInterval(() => {
+    pm = Math.max(0, pm + (Math.random() - 0.45) * 4);
+    co2 = Math.max(400, co2 + (Math.random() - 0.3) * 30);
+    handleLine(`PM,${Math.round(pm * 0.6)},${Math.round(pm)},${Math.round(pm * 1.6)}`);
+    if (n++ % 2 === 0) handleLine(`CO2,${Math.round(co2)},${(23 + Math.random()).toFixed(1)},${(45 + Math.random() * 3).toFixed(1)}`);
+  }, 1000);
+  btn.textContent = '데모 중지';
+}
+
+// ── 기타 ────────────────────────────────────────────
+function setDot(id, on) { document.getElementById(id).classList.toggle('on', on); }
+
+function log(msg) {
+  const el = document.getElementById('log');
+  el.textContent += `[${new Date().toTimeString().slice(0, 8)}] ${msg}\n`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function saveCsv() {
+  const text = 'time,type,v1,v2,v3\n' + rows.map(r => r.join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
+  a.download = `sensor_log_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '')}.csv`;
+  a.click();
+}
+
+function clearAll() {
+  Object.values(series).forEach(s => s.length = 0);
+  rows.length = 0;
+  Object.keys(seen).forEach(k => delete seen[k]);
+  drawAll();
+}
+
+document.getElementById('btnConnect').onclick = connectPort;
+document.getElementById('btnDemo').onclick = toggleDemo;
+document.getElementById('btnCsv').onclick = saveCsv;
+document.getElementById('btnClear').onclick = clearAll;
+log('준비 완료. Chrome에서 [포트 연결]을 누르거나 [데모 데이터]로 화면을 확인하세요.');
+drawAll();
+</script>
+</body>
+</html>
