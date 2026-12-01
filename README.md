@@ -7,15 +7,61 @@
 
 ---
 
-## 1. 처음 시작하기
+## ⚡ 빠른 시작 — AI와 함께 작업하기
 
-1. GitHub 초대 메일(또는 🔔 알림)에서 **Accept invitation**을 눌러요.
-2. 저장소를 받아요.
-   ```bash
-   git clone https://github.com/chanyoungjoo/IoT-Term-Project.git airclass
-   cd airclass
-   ```
-3. 보고 싶은 부분을 실행해요.
+이 저장소는 **Claude Code로 작업하면 팀 규칙(하네스)이 자동으로 적용**되도록 준비돼 있어요. 처음이면 아래 순서대로 해 주세요.
+
+**1. 초대 수락**: GitHub 초대 메일(또는 🔔 알림)에서 **Accept invitation**을 눌러요.
+
+**2. 저장소 받기 + 처음 한 번 준비**
+```bash
+git clone https://github.com/chanyoungjoo/IoT-Term-Project.git
+cd IoT-Term-Project/web && npm install && cd ../..   # 자동 검사가 web의 oxlint를 써요
+```
+
+**3. AI 도구 실행** — 항상 **저장소 루트**에서 실행해요.
+```bash
+cd IoT-Term-Project && claude     # Claude Code
+cd IoT-Term-Project && codex      # Codex
+```
+- 처음 열 때 **폴더(프로젝트)를 신뢰할지** 묻는 창이 뜨면 신뢰를 선택해요. 그래야 하네스가 켜져요.
+- Codex는 처음 실행할 때 **`/hooks`에서 저장소의 hook을 검토하고 신뢰**해야 동작해요 (아래 6-2 참고).
+- 하위 폴더(`web/` 등)에서 실행하면 루트의 하네스 설정이 적용되지 않을 수 있어요.
+
+**4. 이렇게 하면 자동으로 적용돼요** (Claude Code 기준, Codex는 6-2 참고)
+
+| 하네스 | 하는 일 |
+|---|---|
+| 지침 | 작업 전에 루트와 해당 폴더의 `CLAUDE.md`를 자동으로 읽어요 |
+| 권한 | `.env` 읽기·수정, 강제 push는 막히고, 패키지 설치·커밋·push는 확인을 받아요 |
+| 수정 후 검사 | 파일을 고칠 때마다 lint·테스트·문법 검사가 돌고, 실패하면 AI가 스스로 고쳐요 |
+| git 가드 | `main`에서 커밋, `git add .`, `main`으로 push, `.env` 커밋을 실행 전에 막아요 |
+
+**5. 작업 순서**
+
+```
+① 최신 main에서 브랜치 만들기   git switch main && git pull && git switch -c feat/작업이름
+② AI에게 작업 요청              "관리자 웹 알림 화면에 날짜 필터 추가해 줘"
+③ 작업 끝나면 전체 검사          /verify
+④ 새 대화를 열어 셀프 리뷰       /self-review  →  "꼭 고칠 것"이 없을 때까지 반복
+⑤ 커밋 · push                   AI에게 "커밋해 줘" 또는 직접 git add <파일> → commit → push
+⑥ PR 만들기                     /self-review가 써 준 PR 설명 초안을 붙여 넣기
+⑦ CI 통과 + 승인 → 머지
+```
+
+| 명령 | 언제 | 하는 일 |
+|---|---|---|
+| `/verify` | 작업을 끝내기 전 | CI와 같은 검사를 로컬에서 한 번에 (`/verify quick`이면 앱 빌드 생략) |
+| `/self-review` | PR 올리기 전 | 변경된 폴더 검사 + 체크리스트 리뷰 + PR 설명 초안. **코드를 짠 대화가 아닌 새 대화**에서 실행해요 |
+| `/harness-test` | 하네스를 고친 뒤 | 검사 hook이 제대로 동작하는지 자가 점검 |
+
+막혔을 때는 [6. AI로 작업할 때](#6-ai로-작업할-때-하네스)를, 하네스 구조는 [HARNESS.md](HARNESS.md)를 봐 주세요.
+
+---
+
+## 1. 폴더별 실행
+
+직접 실행해 보고 싶을 때는 저장소 루트(`IoT-Term-Project/`)에서 아래 명령을 써요.
 
 | 폴더 | 내용 | 실행 | 자세한 설명 |
 |---|---|---|---|
@@ -25,7 +71,7 @@
 | `pm_predict/` | 실외 PM2.5 3시간 예측 (Python) | `pip install -r requirements.txt` 후 각 스크립트 실행 | [pm_predict/README.md](pm_predict/README.md) |
 | `sensor/` | PMS7003·SCD41 테스트 펌웨어 + 대시보드 | ESP32에 `main.py`로 업로드 | [sensor/README.md](sensor/README.md) |
 | `shared/` | 웹·앱 공용 더미 데이터와 판정 규칙 | 직접 실행하지 않음 | — |
-| `deploy/` | 라즈베리파이 배포 설정 (Dockerfile, nginx) | 아래 6번 참고 | — |
+| `deploy/` | 라즈베리파이 배포 설정 (Dockerfile, nginx) | 아래 7번 참고 | — |
 
 > 실행하지 않고 화면만 보고 싶으면 공유된 배포 주소로 접속해요. `/`는 관리자 웹, `/app/`은 앱이에요.
 
@@ -35,6 +81,7 @@
 
 `main`은 **항상 동작하는 상태**로 유지해요. 라즈베리파이는 `main`만 받아서 배포해요.
 그래서 `main`에 바로 push하지 않고, **기능마다 브랜치를 만들어 PR로 합쳐요.**
+PR은 **CI(자동 검사) 통과 + 저장소 주인(@chanyoungjoo) 승인**이 있어야 머지돼요.
 
 ```bash
 # 1) 최신 main에서 새 브랜치 만들기
@@ -107,11 +154,66 @@ docs(pm_predict): README 정리
 |---|---|
 | [PROJECT.md](PROJECT.md) | 프로젝트 소개, 주요 기능, 시스템 구성, 앞으로 할 일 |
 | `web/`, `app/`, `server/`, `pm_predict/`, `sensor/` 의 `README.md` | 각 부분의 구조와 실행 방법 |
-| `CLAUDE.md` | Claude Code로 작업할 때의 규칙 |
+| `CLAUDE.md` (루트·폴더별) | AI(Claude Code)가 작업 전에 읽는 프로젝트 규칙 |
+| `AGENTS.md` | Codex, Cursor 등 다른 AI 도구용 핵심 규칙 |
+| [HARNESS.md](HARNESS.md) | 하네스(자동 검사·git 가드·CI·승인 규칙) 전체 설명 |
 
 ---
 
-## 6. 라즈베리파이 배포 (담당자)
+## 6. AI로 작업할 때 (하네스)
+
+시작 방법과 작업 순서는 맨 위 **⚡ 빠른 시작**을 봐 주세요. 여기서는 막혔을 때와 다른 도구를 쓸 때를 정리해요. 하네스 구조는 [HARNESS.md](HARNESS.md)에 있어요.
+
+### 6-1. 하네스가 막았을 때
+
+| 이런 메시지가 나오면 | 이렇게 해요 |
+|---|---|
+| `[git 가드] main에서는 커밋할 수 없어요` | 커밋 전에 `git switch -c feat/작업이름`으로 브랜치를 만들어요. 수정 내용은 새 브랜치로 따라가요 |
+| `[git 가드] 전체를 add 할 수 없어요` | `git add web/src/pages/Alerts.jsx`처럼 작업한 파일만 지정해요 |
+| `[git 가드] '.env' 파일을 다루는 명령은 실행할 수 없어요` | `.env`는 AI가 아니라 **직접** 편집해요. 변수 형식은 `server/.env.example`을 봐요 |
+| `[가드] 수정할 수 없는 파일이에요` | `.env`, `docs/`, `graphify-out/`은 AI가 수정하지 않아요. 꼭 필요하면 직접 편집해요 |
+| `하네스 검사 실패` | AI가 스스로 고치게 두면 돼요. 계속 실패하면 오류 내용을 보고 같이 확인해요 |
+| 명령을 실행해도 되는지 묻는 창 | 패키지 설치·커밋·push처럼 되돌리기 어려운 작업이에요. 내용을 읽고 맞을 때만 허용해요 |
+
+**하지 말 것**
+- 막혔다고 `.claude/settings.json`이나 hook을 고쳐서 규칙을 끄지 않아요. 규칙을 바꿔야 하면 PR로 제안해요.
+- 확인 없이 모든 명령을 허용하는 모드(권한 건너뛰기)로 실행하지 않아요.
+- 개인적으로 더 허용하고 싶은 명령은 `.claude/settings.local.json`에 넣어요 (깃에 올라가지 않아요).
+
+### 6-2. Codex를 쓸 때
+
+Codex도 **같은 hook 스크립트**를 쓰도록 `.codex/hooks.json`이 준비돼 있어요.
+
+| 하네스 | Claude Code | Codex |
+|---|---|---|
+| 지침 | `CLAUDE.md` (루트·폴더별) | `AGENTS.md` (루트, `app/AGENTS.md`) → 여기서 `CLAUDE.md`를 읽도록 안내 |
+| git 가드 (`main` 커밋, `git add .`, `.env` 등) | ✅ | ✅ 같은 스크립트 |
+| 보호 파일 (`.env`, `docs/`, `graphify-out/`) | ✅ 권한 설정 | ✅ hook으로 수정 차단 |
+| 수정 후 검사 (lint·테스트·문법) | ✅ | ✅ 같은 스크립트 |
+| 금지 명령 (`npm audit fix`, `git clean`) | ✅ 권한 설정 + 가드 | ✅ 가드 |
+| 패키지 설치 | 실행 전에 확인을 물어봐요 | ⛔ AI는 설치 못 해요. 사람이 직접 실행해요 |
+| 커밋·push 확인 | ✅ 실행 전에 확인 | Codex 승인 모드를 따라요. **자동 승인(full-auto) 모드는 쓰지 않아요** |
+| `/verify`, `/self-review` 명령 | ✅ | ❌ 대신 "AGENTS.md의 '작업을 끝내기 전 확인'을 실행해 줘"라고 요청 |
+
+**처음 한 번 설정**
+1. Codex를 최신 버전으로 업데이트해요 (hook 기능이 필요해요).
+2. 저장소 루트에서 `codex`를 실행하고, 프로젝트를 **신뢰**해요. 신뢰하지 않으면 `.codex/` 설정이 무시돼요.
+3. Codex 안에서 **`/hooks`**를 입력해 저장소의 hook 3개를 확인하고 **신뢰**해요. hook 내용이 바뀌면 다시 신뢰해야 해요.
+
+### 6-3. 그 외 AI 도구 (Cursor 등)
+
+작업을 시작할 때 `AGENTS.md`와 `CLAUDE.md`를 읽게 해 주세요. **자동 검사와 git 가드는 동작하지 않으니**, 작업 후 직접 검사를 실행해요.
+
+```bash
+cd web && npm run lint && npm test && npm run build
+cd ../app && npm run build:web
+```
+
+**어떤 방법으로 작업하든** PR을 올리면 CI(`web`, `app`, `server`, `python`)가 다시 검사해요. 실패하면 머지할 수 없으니, PR 화면 아래 **Checks**에서 실패한 단계를 확인하고 고쳐요.
+
+---
+
+## 7. 라즈베리파이 배포 (담당자)
 
 라즈베리파이는 **`main`만** 받아서 배포해요. PR이 머지된 뒤에 담당자가 실행해요.
 

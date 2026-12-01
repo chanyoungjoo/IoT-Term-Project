@@ -1,36 +1,60 @@
-# AirClass — 스마트 교실 공기질 관리 시스템
+# AirClass — 스마트 교실 공기질 관리 시스템 (팀 공통 지침)
 
 학교 교실의 공기질(PM2.5, CO₂, 온습도)과 실외 미세먼지를 함께 보고,
-공기청정기를 자동으로 제어하고, 창문 열기·닫기를 추천해 사람이 원탭으로 실행하게 하는 IoT 시스템의 **프로토타입**이다.
-지금 단계는 **UI 프로토타입**이며 모든 데이터는 `shared/dummyData.js`의 더미 데이터를 쓴다.
+공기청정기를 자동으로 제어하고, 창문 열기·닫기를 추천해 사람이 원탭으로 실행하게 하는 IoT 시스템이다.
+웹·앱은 아직 `shared/dummyData.js`의 더미 데이터를 쓰는 **프로토타입**이고, 센서 펌웨어·AirChat 서버·실외 PM2.5 예측은 따로 진행 중이다.
+
+이 파일은 **팀 전체 공통 규칙**이다. 폴더별 세부 규칙은 각 폴더의 `CLAUDE.md`에 있다 (`web/`, `app/`, `server/`, `pm_predict/`, `sensor/`).
+하네스 전체 설명은 `HARNESS.md`에 있다.
 
 ## 폴더 구조
 
 ```
 airclass/
-├── CLAUDE.md          # 이 파일 (프로젝트 규칙)
-├── docs/              # 디자인 기준 이미지 (화면을 만들 때 반드시 참고)
-├── shared/            # 웹·앱 공용 코드
-│   ├── dummyData.js   # 더미 데이터 (교실 24개, 실외값, 알림, 공기청정기·창문)
-│   └── rules.js       # 상태 판정 + 자동 제어 규칙 + 창문 추천 로직
-├── web/               # 관리자 웹 (React + Vite)
-└── app/               # 사용자 앱 (Expo / React Native, expo-router, 라우트는 app/src/app/)
+├── CLAUDE.md · AGENTS.md · HARNESS.md   # AI 작업 지침과 하네스 설명
+├── .claude/        # Claude Code 하네스: 권한, 자동 검사 hook, /verify · /self-review 명령
+├── .github/        # CI(ci.yml), PR 템플릿, CODEOWNERS
+├── docs/           # 디자인 기준 이미지 (수정 금지)
+├── shared/         # 웹·앱 공용: dummyData.js(더미 데이터), rules.js(판정·자동 제어·창문 추천)
+├── web/            # 관리자 웹 (React + Vite)
+├── app/            # 사용자 앱 (Expo / React Native, expo-router) + AirChat 화면
+├── server/         # AirChat API 서버 (Node http + @anthropic-ai/sdk)
+├── pm_predict/     # 실외 PM2.5 3시간 예측 (Python, pandas · scikit-learn)
+├── sensor/         # 센서 펌웨어 (ESP32 MicroPython: PMS7003 · SCD41) + 테스트 대시보드
+└── deploy/         # 라즈베리파이 배포 (Dockerfile, nginx.conf)
 ```
 
-- Expo 앱에서 `app/` 밖의 `shared/`를 import하려면 `app/metro.config.js`에 `watchFolders`로 상위 폴더를 추가해야 한다. 웹(Vite)은 상대 경로 import 또는 `@shared` alias를 설정한다.
-- 데이터와 판정 로직은 **반드시 `shared/`에서 import** 한다. 웹·앱에 숫자나 규칙을 하드코딩하지 않는다.
-- 나중에 라즈베리파이의 FastAPI 백엔드로 교체할 예정이므로, 데이터 접근은 `web/src/api.js`, `app/src/api.js` 같은 한 파일을 거치게 만든다 (지금은 dummyData를 반환).
+- 데이터와 판정 로직은 **반드시 `shared/`에서 import** 한다. 웹·앱에 숫자(35, 1000 등)나 규칙을 하드코딩하지 않는다.
+- 웹·앱의 데이터 접근은 `web/src/api.js`, `app/src/api.js` 한 파일만 거친다. 나중에 라즈베리파이 백엔드로 바꿀 때 이 파일만 교체한다.
+
+## 팀 작업 규칙 (git)
+
+- **`main`에서 직접 커밋·push하지 않는다.** 항상 최신 `main`에서 브랜치를 만들고 PR로 합친다. `main` 머지에는 CI 통과와 저장소 주인(@chanyoungjoo)의 승인이 필요하다.
+- 브랜치 이름: `feat/`(기능), `fix/`(버그), `docs/`(문서), `chore/`(설정·정리) + 소문자-하이픈. 예) `feat/web-alert-filter`
+- 커밋 메시지: `종류(폴더): 무엇을 했는지` 예) `feat(app): 창문 카드 애니메이션`, `fix(server): 빈 메시지 400 처리`
+- `git add .` / `git add -A` / `git commit -a`는 쓰지 않는다. **작업한 폴더나 파일만** 지정해서 add 한다.
+- 브랜치를 바꾸기 전에 `git status`로 커밋하지 않은 수정이 없는지 확인한다.
+- 커밋은 사용자가 요청할 때만 한다. 작업이 끝나면 커밋 메시지를 제안하고 멈춘다.
+
+## 절대 하지 않는 것
+
+- `.env` 파일 읽기·수정·커밋 (`server/.env`에 Claude API 키가 있다). 형식은 `server/.env.example`을 본다.
+- `docs/` 기준 이미지와 `graphify-out/` 수정 (설정으로 막혀 있음).
+- 데이터셋·결과물 커밋 (`pm_predict/iot_dataSet/`, `pm_predict/outputs/`, `*.pkl`, `*.csv` 로그).
+- 상의 없이 패키지 추가, `npm audit fix`, 버전 일괄 업데이트. 패키지 설치는 실행 전에 확인을 받는다.
+- 데모 계정(admin/1234)과 인증 코드(123456)를 실제 서버 연결 이후까지 남겨 두는 것.
 
 ## 기술 스택
 
 | 영역 | 스택 |
 |---|---|
-| 관리자 웹 | React + Vite, react-router-dom, JavaScript (TypeScript 아님) |
-| 사용자 앱 | Expo (React Native), expo-router, JavaScript |
-| 차트 | 웹: recharts / 앱: react-native-svg로 직접 그리기 |
-| 아이콘 | 웹: lucide-react / 앱: lucide-react-native |
+| 관리자 웹 | React + Vite, react-router-dom, recharts, lucide-react, JavaScript (TypeScript 아님) |
+| 사용자 앱 | Expo SDK 58 (React Native), expo-router, react-native-svg, lucide-react-native, JavaScript |
+| AirChat 서버 | Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk` (Claude Haiku) |
+| 실외 PM2.5 예측 | Python, pandas, scikit-learn, statsmodels, matplotlib |
+| 센서 펌웨어 | ESP32 + MicroPython (PMS7003: UART, SCD41: I2C) |
 
-- 위에 없는 라이브러리를 추가하려면 먼저 물어볼 것.
+- 위에 없는 라이브러리를 추가하려면 먼저 물어본다.
 - UI 문구는 전부 **한국어**. 사용자에게 보이는 문장은 "~해요" 체.
 
 ## 디자인 토큰
@@ -81,37 +105,16 @@ airclass/
 - 수동 모드인 장치는 자동 규칙을 건너뛴다.
 - 실외값은 실외 센서 우선, 센서 이상·고습(80% 이상)·데이터 없음이면 공공 API 값으로 대체 (`rules.js`의 `pickOutdoorPm`).
 
-## 화면 목록과 디자인 기준 이미지
-
-### 관리자 웹 (1440px 기준, 반응형)
-| 화면 | 기준 이미지 | 핵심 요소 |
-|---|---|---|
-| 메인 대시보드 | `docs/web_dashboard.png` | 사이드바, 요약 5개, 층별 교실 맵(복도·계단 배치), 실외 그래프, 선택 교실 상세 패널, 실시간 알림, **시연용 시나리오 버튼** |
-| 교실별 모니터링 | `docs/web_monitoring.png` | 확인 필요 교실 카드, 검색·층·상태 필터, 정렬 가능한 24개 교실 표, 6시간 CO₂ 스파크라인 |
-| 장치 제어 | `docs/web_device.png` | 장치 현황(창문 열림·추천 수 포함), 일괄 제어 3단계(창문 모두 닫기 포함), 교실 장치 목록(모드·풍량·전원·**창문 상태와 열기/닫기, 추천 표시**), 자동 제어 규칙 토글, 제어 기록 |
-| 교실 상세 | `docs/web_room.png` | 24시간 CO₂/PM2.5 추이(탭 전환), 장치 제어 이력, 적용된 규칙 기록 |
-
-### 사용자 앱 (390×844 기준)
-| 화면 | 기준 이미지 | 핵심 요소 |
-|---|---|---|
-| 홈 (3가지 상태) | `docs/app_home_normal.png`, `docs/app_home_co2.png`, `docs/app_home_outdoor.png` (한눈에: `docs/slide_app_home_3states.png`) | 상태색 히어로(정상 파랑 / CO₂ 높음 주황 / 실외 나쁨 남색), 로고, 교실 선택, **창문 그림 + 교실 안 CO₂ / 바깥 PM2.5**, 히어로 바로 아래 **창문 카드(상태 + 추천 + 원탭 실행, `WindowCard.jsx`)**, 수치 카드 2×2, 실내·외 비교 |
-| 제어 / 예측·알림 / 설정 | `docs/app_control.png`, `docs/app_forecast.png`, `docs/app_settings.png` | 창문 카드([열기][닫기]) + 공기청정기 간단 카드(전원·풍량), 토글 2개(공기청정기 자동 제어, 창문 추천 알림) / 시간대별 막대그래프 + 알림 목록 / 내 교실·기준값·계정 |
-
-- 하단 탭바는 **떠 있는 둥근 형태**, 선택 탭은 연한 파랑 배경.
-
-## 작업 규칙
-
-1. **한 번에 한 화면씩** 만든다. 화면 하나를 끝내면 실행 방법을 알려 주고 멈춘다.
-2. 화면을 만들기 전에 해당 `docs/` 이미지를 먼저 확인한다.
-3. 공용 컴포넌트(카드, 상태 배지, 스위치, 수치 카드)는 처음 쓸 때 분리해 둔다.
-4. 접근성: 클릭 요소는 실제 `<button>`/`<a>`, 아이콘 버튼에는 `aria-label`.
-5. 한 화면이 끝나면 커밋 메시지를 제안한다 (예: `feat(web): 메인 대시보드`).
-
 ## 실행 명령
 
-- 웹: `cd web && npm install && npm run dev`
-- 앱: `cd app && npm install && npx expo start`
-- 앱 웹 빌드: `cd app && npm run build:web` → `app/dist/` (기준 경로 `/app`, `app.json`의 `experiments.baseUrl`). 라즈베리파이 nginx의 `/app/`에 올리고 `try_files $uri /app/index.html;`로 새로고침을 처리한다.
+| 대상 | 명령 |
+|---|---|
+| 웹 | `cd web && npm install && npm run dev` |
+| 앱 | `cd app && npm install && npx expo start` |
+| 앱 웹 빌드 | `cd app && npm run build:web` → `app/dist/` (기준 경로 `/app`) |
+| AirChat 서버 | `cd server && npm install && npm run dev` (`server/.env` 필요) |
+| 예측 | `cd pm_predict && pip install -r requirements.txt && python linear_model.py` |
+| 센서 대시보드 | `cd sensor && python3 -m http.server 8000` → Chrome에서 `dashboard.html` |
 
 ## 배포 (라즈베리파이)
 
@@ -122,19 +125,15 @@ airclass/
 
 ## 검증 (프로젝트 하네스)
 
-- `.js/.jsx` 파일을 고치면 `.claude/hooks/check.mjs`가 자동으로 oxlint를 실행하고, `shared/` 또는 `web/src/api*`를 고치면 자동 제어 규칙 테스트(`npm test`)까지 실행한다. **검사 실패 메시지가 오면 다음 작업으로 넘어가지 말고 먼저 고친다.**
-- 화면 하나를 끝내기 전에 `cd web && npm run lint && npm test && npm run build`로 전체를 확인한다. 앱은 `npx expo start`로 실행 확인 방법을 안내한다.
+- **파일을 고치면 자동 검사가 돈다** (`.claude/hooks/check.mjs`).
+  - `web/`, `app/src/`, `shared/`의 JS → oxlint, `shared/`·`web/src/api*`를 고치면 규칙 테스트(`npm test`)까지
+  - `server/`의 JS → `node --check` 문법 검사
+  - `pm_predict/`, `sensor/`의 Python → `py_compile` 문법 검사
+  - **검사 실패 메시지가 오면 다음 작업으로 넘어가지 말고 먼저 고친다.**
+- **git 명령은 가드가 확인한다** (`.claude/hooks/git-guard.mjs`). `main`에서 커밋, `git add .`, `.env` 스테이징, `main`으로 push, 강제 push는 막힌다. 막히면 우회하지 말고 규칙대로 브랜치를 만든다.
+- 작업을 끝내기 전에 `/verify`(전체 검사)를, PR을 올리기 전에 `/self-review`(검사 + 체크리스트 리뷰)를 실행한다.
+- PR을 올리면 GitHub Actions CI(`.github/workflows/ci.yml`)가 웹·앱·서버·예측·센서를 다시 검사한다. 로컬에서 통과해도 CI가 실패하면 머지할 수 없다.
 - `shared/rules.js`의 판정·제어 규칙을 바꾸면 `web/src/api.test.js`에 그 시나리오 테스트도 추가한다.
-- `docs/` 기준 이미지와 `graphify-out/`은 수정하지 않는다 (설정으로 막혀 있음).
-- 패키지 설치(`npm install <패키지>`, `npx expo install`)는 실행 전에 확인을 받는다.
-
-## 권장 작업 순서
-
-1. `web/` 생성 + Wanted Sans·디자인 토큰 세팅 + 레이아웃(사이드바)
-2. 웹 메인 대시보드 (시연 시나리오 버튼 포함)
-3. 웹 교실별 모니터링 → 장치 제어 → 교실 상세
-4. `app/` 생성 + 폰트·탭바
-5. 앱 홈(3가지 상태 전환) → 제어 → 예측·알림 → 설정
 
 ## graphify (코드 지도)
 

@@ -1,0 +1,20 @@
+# server/ — AirChat API 서버
+
+Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk`. 외부 패키지를 늘리지 않는다. 루트 `CLAUDE.md`의 공통 규칙을 먼저 따른다.
+
+## 규칙
+
+- **`.env`는 읽거나 수정하지 않는다.** 필요한 변수는 `.env.example`에 이름과 설명만 추가한다.
+- 엔드포인트: `GET /api/health`, `POST /api/chat`. 응답 모양(`{ text, proposal, lookedUpLog, usage, model }`)을 바꾸면 앱의 `app/src/airchat.js`(`fromServer`)도 같이 맞춘다.
+- 도구는 `propose_schedule`, `propose_rule`(제안만), `get_event_log`(조회). **장치를 직접 제어하는 도구는 만들지 않는다.**
+- 공기 등급(좋음·나쁨)은 LLM이 아니라 코드가 판단해 프롬프트에 넣는다. 기준값은 `shared/rules.js`의 `THRESHOLDS`를 쓴다.
+- 비용 안전장치(메시지 300자, 본문 32KB, `DAILY_LIMIT`, 도구 왕복 3회, 대화 기록 8개, 응답 대기 25초)를 줄이거나 없애지 않는다.
+- 오류 상세(스택, API 응답 원문)는 서버 로그에만 남기고 클라이언트에는 상태 코드와 짧은 메시지만 보낸다.
+
+## 검증
+
+```bash
+node --check src/index.js && node --check src/chat.js   # 문법 검사 (CI에서도 실행)
+npm run dev                                              # .env가 있을 때 로컬 실행
+curl -s localhost:3000/api/health                        # "keySet":true 확인
+```
