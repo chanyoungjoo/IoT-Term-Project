@@ -11,7 +11,7 @@ allowed-tools: Bash(npm run lint:*), Bash(npm test:*), Bash(npm run build:*), Ba
 3. **서버** (`server/`): `node --check src/index.js` 와 `node --check src/chat.js`
 4. **예측** (`pm_predict/`): `python3 -m py_compile *.py`
 5. **센서** (`sensor/`): `python3 -m py_compile *.py`
-6. **E2E** (루트): `npm run e2e` — 관리자 웹을 가짜 브라우저로 확인한다. `$ARGUMENTS`에 `quick`이 있으면 건너뛴다. 루트 `node_modules`나 브라우저가 없으면 ⏭️로 표시하고 `npm install && npx playwright install chromium`을 안내한다.
+6. **E2E** (루트): `npm run e2e` — 관리자 웹과 사용자 앱(웹 빌드)을 가짜 브라우저로 확인한다. `$ARGUMENTS`에 `quick`이 있으면 건너뛴다. 루트·`app/`의 `node_modules`나 브라우저가 없으면 ⏭️로 표시하고 `npm install && (cd app && npm install) && npx playwright install chromium`을 안내한다.
 
 앞 단계가 실패해도 나머지 단계는 계속 실행해서 전체 상황을 보여 준다.
 결과는 단계별 ✅/❌/⏭️ 표로 정리하고, 실패한 항목은 원인과 수정 방법을 설명한다.
