@@ -11,6 +11,8 @@
 
 이 저장소는 **Claude Code로 작업하면 팀 규칙(하네스)이 자동으로 적용**되도록 준비돼 있어요. 처음이면 아래 순서대로 해 주세요.
 
+**0. 준비물**: Node.js 22 이상(CI와 같은 버전), git, Claude Code 또는 Codex. 이 가이드는 Mac 기준이에요. Windows를 쓰면 찬영에게 먼저 알려 주세요.
+
 **1. 초대 수락**: GitHub 초대 메일(또는 🔔 알림)에서 **Accept invitation**을 눌러요.
 
 **2. 저장소 받기 + 처음 한 번 준비**
@@ -30,6 +32,7 @@ cd IoT-Term-Project && codex      # Codex
 - 처음 열 때 **폴더(프로젝트)를 신뢰할지** 묻는 창이 뜨면 신뢰를 선택해요. 그래야 하네스가 켜져요.
 - Codex는 처음 실행할 때 **`/hooks`에서 저장소의 hook을 검토하고 신뢰**해야 동작해요 (아래 6-2 참고).
 - 하위 폴더(`web/` 등)에서 실행하면 루트의 하네스 설정이 적용되지 않을 수 있어요.
+- **하네스가 켜졌는지 확인**: `main`에서 AI에게 "`git add .` 해 줘"라고 해 보세요. `[git 가드]` 메시지로 **막히면 정상**이에요. 그냥 실행되면 신뢰 설정을 다시 확인해요.
 
 **4. 이렇게 하면 자동으로 적용돼요** (Claude Code 기준, Codex는 6-2 참고)
 
@@ -39,6 +42,7 @@ cd IoT-Term-Project && codex      # Codex
 | 권한 | `.env` 읽기·수정, 강제 push는 막히고, 패키지 설치·커밋·push는 확인을 받아요 |
 | 수정 후 검사 | 파일을 고칠 때마다 lint·테스트·문법 검사가 돌고, 실패하면 AI가 스스로 고쳐요 |
 | git 가드 | `main`에서 커밋, `git add .`, `main`으로 push, `.env` 커밋을 실행 전에 막아요 |
+| E2E | `/verify`와 CI에서 로봇이 관리자 웹·사용자 앱을 직접 눌러 보며 확인해요 |
 
 **5. 작업 순서**
 
@@ -54,7 +58,7 @@ cd IoT-Term-Project && codex      # Codex
 
 | 명령 | 언제 | 하는 일 |
 |---|---|---|
-| `/verify` | 작업을 끝내기 전 | CI와 같은 검사를 로컬에서 한 번에 (`/verify quick`이면 앱 빌드 생략) |
+| `/verify` | 작업을 끝내기 전 | CI와 같은 검사(E2E 포함)를 로컬에서 한 번에 (`/verify quick`이면 앱 빌드와 E2E 생략) |
 | `/self-review` | PR 올리기 전 | 변경된 폴더 검사 + 체크리스트 리뷰 + PR 설명 초안. **코드를 짠 대화가 아닌 새 대화**에서 실행해요 |
 | `/harness-test` | 하네스를 고친 뒤 | 검사 hook이 제대로 동작하는지 자가 점검 |
 
@@ -149,6 +153,7 @@ docs(pm_predict): README 정리
 | 브랜치를 바꿨더니 내 수정이 사라짐 | 커밋 전이었다면 에디터의 실행 취소나 로컬 기록으로 복구. 앞으로는 커밋 후 바꾸기 |
 | 수정했는데 파일이 예전 내용으로 돌아감 | 에디터에 열린 탭이 예전 내용으로 자동 저장했을 수 있어요. 탭을 닫거나 다시 불러오기 |
 | `npm run e2e`가 실패 | 터미널에 어느 테스트가 왜 실패했는지 나와요. `npm run e2e:report`로 스크린샷도 볼 수 있어요. 화면을 일부러 바꾼 게 아니면 코드를 고쳐요 |
+| E2E에서 `net::ERR_NETWORK_CHANGED` | 테스트 중에 와이파이·VPN이 바뀐 거예요. 코드 문제가 아니니 다시 돌려요 |
 | E2E에서 `Executable doesn't exist` | 브라우저가 없어요. 루트에서 `npx playwright install chromium` |
 | 앱에서 AirChat이 "기본 응답 모드" | 서버 연결이 안 된 상태예요. `app/.env`의 `EXPO_PUBLIC_API_URL` 확인 |
 
@@ -163,6 +168,7 @@ docs(pm_predict): README 정리
 | `CLAUDE.md` (루트·폴더별) | AI(Claude Code)가 작업 전에 읽는 프로젝트 규칙 |
 | `AGENTS.md` | Codex, Cursor 등 다른 AI 도구용 핵심 규칙 |
 | [HARNESS.md](HARNESS.md) | 하네스(자동 검사·git 가드·CI·승인 규칙) 전체 설명 |
+| [e2e/README.md](e2e/README.md) | E2E 테스트가 무엇을 확인하는지, 실패했을 때 보는 법 |
 
 ---
 
