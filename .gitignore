@@ -6,3 +6,6 @@ dist
 # API 키 등 비밀값 (server/.env, app/.env)
 .env
 **/.env
+
+# graphify 코드 지도 로컬 전용
+graphify-out/
