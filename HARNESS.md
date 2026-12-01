@@ -67,6 +67,9 @@
 | `app` | `npm ci` → `npm run build:web` | 2~4분 |
 | `server` | `node --check` | 수십 초 |
 | `python` | `pm_predict/`, `sensor/`의 `py_compile` (폴더가 없으면 건너뜀) | 수십 초 |
+| `e2e` | 가짜 브라우저로 확인. **관리자 웹**: 로그인·잠금, 모든 화면, 시연 시나리오 전체, 수동 제어 / **사용자 앱**(웹 빌드): 로그인·잠금, 탭, 홈 시연 상태별 판정·창문 추천, 제어, AirChat 제안은 눌러야만 등록 | 4~6분 |
+
+`e2e`가 실패하면 PR의 **Checks → 실패한 e2e → Summary** 아래 **Artifacts**에서 `e2e-report`를 내려받아요. 실패한 순간의 스크린샷과 클릭 기록이 들어 있어요.
 
 결과는 PR 화면 아래 **Checks**에서 볼 수 있어요. 실패한 작업을 누르면 어느 단계에서 왜 실패했는지 나와요.
 
@@ -74,7 +77,7 @@
 
 ## ⑧ GitHub 설정 (저장소 주인이 1번만)
 
-**CI가 한 번 이상 실행된 뒤에** 설정해야 검사 이름(`web`, `app`, `server`, `python`)을 고를 수 있어요. 그래서 하네스 PR을 먼저 머지하고 설정해요.
+**CI가 한 번 이상 실행된 뒤에** 설정해야 검사 이름(`web`, `app`, `server`, `python`, `e2e`)을 고를 수 있어요. 그래서 하네스 PR을 먼저 머지하고 설정해요.
 
 1. 저장소 **Settings → Branches → Add branch protection rule** (또는 **Add classic branch protection rule**)
 2. **Branch name pattern**: `main`
@@ -88,7 +91,7 @@
 | └ Dismiss stale pull request approvals when new commits are pushed | ✅ 권장 (승인 후 코드가 바뀌면 다시 승인) |
 | **Require status checks to pass before merging** | ✅ |
 | └ Require branches to be up to date before merging | ✅ 권장 |
-| └ 검사 선택 | `web`, `app`, `server`, `python` 4개 검색해서 추가 |
+| └ 검사 선택 | `web`, `app`, `server`, `python`, `e2e` 5개 검색해서 추가 |
 | **Do not allow bypassing the above settings** | ❌ **끄기** (저장소 주인이 자기 PR을 머지할 수 있도록) |
 
 4. **Create** (또는 Save changes)

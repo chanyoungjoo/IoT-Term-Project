@@ -19,6 +19,7 @@ airclass/
 ├── web/            # 관리자 웹 (React + Vite)
 ├── app/            # 사용자 앱 (Expo / React Native, expo-router) + AirChat 화면
 ├── server/         # AirChat API 서버 (Node http + @anthropic-ai/sdk)
+├── e2e/            # E2E 테스트 (Playwright): 관리자 웹 + 사용자 앱(웹 빌드). 루트 package.json으로 실행
 ├── pm_predict/     # 실외 PM2.5 3시간 예측 (Python, pandas · scikit-learn)
 ├── sensor/         # 센서 펌웨어 (ESP32 MicroPython: PMS7003 · SCD41) + 테스트 대시보드
 └── deploy/         # 라즈베리파이 배포 (Dockerfile, nginx.conf)
@@ -132,8 +133,13 @@ airclass/
   - **검사 실패 메시지가 오면 다음 작업으로 넘어가지 말고 먼저 고친다.**
 - **git 명령은 가드가 확인한다** (`.claude/hooks/git-guard.mjs`). `main`에서 커밋, `git add .`, `.env` 스테이징, `main`으로 push, 강제 push는 막힌다. 막히면 우회하지 말고 규칙대로 브랜치를 만든다.
 - 작업을 끝내기 전에 `/verify`(전체 검사)를, PR을 올리기 전에 `/self-review`(검사 + 체크리스트 리뷰)를 실행한다.
-- PR을 올리면 GitHub Actions CI(`.github/workflows/ci.yml`)가 웹·앱·서버·예측·센서를 다시 검사한다. 로컬에서 통과해도 CI가 실패하면 머지할 수 없다.
+- PR을 올리면 GitHub Actions CI(`.github/workflows/ci.yml`)가 웹·앱·서버·예측·센서와 E2E를 다시 검사한다. 로컬에서 통과해도 CI가 실패하면 머지할 수 없다.
 - `shared/rules.js`의 판정·제어 규칙을 바꾸면 `web/src/api.test.js`에 그 시나리오 테스트도 추가한다.
+- **E2E** (`e2e/`, 루트에서 `npm run e2e`): 관리자 웹과 사용자 앱(웹 빌드)을 가짜 브라우저로 눌러 보며 로그인·화면·시연 상태·AirChat 흐름을 확인한다.
+  - 웹만 바꿨으면 `npm run e2e:web`, 앱만 바꿨으면 `npm run e2e:app`, `shared/`를 바꿨으면 `npm run e2e`(둘 다)를 작업을 끝내기 전에 실행한다.
+  - 앱 테스트는 AirChat 서버(`/api/*`)를 가짜 응답으로 바꿔서 돌린다. 진짜 Claude를 부르는 테스트를 만들지 않는다 (비용, 매번 다른 답).
+  - 테스트가 깨지면 먼저 **코드가 틀렸는지** 본다. 화면 문구·구조를 의도적으로 바꾼 경우에만 테스트를 같이 고치고, 테스트를 지우거나 건너뛰게(`test.skip`) 만들지 않는다.
+  - 시나리오·시연 상태를 추가하면 테스트는 자동으로 늘어난다. 꼭 지켜야 할 결과는 `e2e/web/scenarios.spec.js`, `e2e/app-web/home.spec.js`의 `ANCHORS`에 고정 기대값으로 추가한다.
 
 ## graphify (코드 지도)
 

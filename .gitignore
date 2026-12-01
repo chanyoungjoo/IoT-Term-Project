@@ -22,3 +22,7 @@ pm_predict/outputs/
 
 # 센서 대시보드에서 내려받은 측정 기록
 sensor_log_*.csv
+
+# E2E 결과물 (실패 스크린샷·리포트)
+e2e/report/
+e2e/test-results/

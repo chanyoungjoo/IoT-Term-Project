@@ -21,6 +21,7 @@ cd web && npm run lint && npm test && npm run build      # 웹
 cd app && npm run build:web                              # 앱 웹 빌드
 node --check server/src/index.js server/src/chat.js      # 서버 문법
 python3 -m py_compile pm_predict/*.py sensor/*.py        # 예측·센서 문법
+npm run e2e                                              # E2E (루트, 웹·앱 화면이나 규칙을 바꿨을 때. e2e:web / e2e:app 으로 하나만)
 ```
 
 PR을 올리면 GitHub Actions CI가 같은 검사를 다시 실행한다. 실패하면 머지할 수 없다.

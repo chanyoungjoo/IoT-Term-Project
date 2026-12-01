@@ -5,6 +5,7 @@
       "Bash(npm run lint:*)",
       "Bash(npm run build:*)",
       "Bash(npm run build:web:*)",
+      "Bash(npm run e2e:*)",
       "Bash(node --check:*)",
       "Bash(python3 -m py_compile:*)",
       "Bash(python -m py_compile:*)",

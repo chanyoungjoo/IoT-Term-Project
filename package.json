@@ -1,0 +1,15 @@
+{
+  "name": "airclass-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test -c e2e/playwright.config.js",
+    "e2e:web": "playwright test -c e2e/playwright.config.js --project web",
+    "e2e:app": "playwright test -c e2e/playwright.config.js --project app",
+    "e2e:ui": "playwright test -c e2e/playwright.config.js --ui",
+    "e2e:report": "playwright show-report e2e/report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
