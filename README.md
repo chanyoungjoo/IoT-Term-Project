@@ -1,126 +1,125 @@
-# 🌬️ AirClass — 스마트 교실 공기질 관리 시스템
+# 🌬️ AirClass — 팀원 가이드
 
-> 교실 안 공기(PM2.5 · CO₂ · 온습도)와 바깥 미세먼지를 함께 보고
-> **공기청정기를 자동으로 제어**하고, **창문 열기·닫기를 추천**해 선생님이 **버튼 한 번으로 실행**하게 하는 IoT 시스템이에요.
-> 선생님은 **AirChat**에게 말로 부탁해 예약과 자동화 규칙도 만들 수 있어요. 🏫
+스마트 교실 공기질 관리 시스템 **AirClass** 저장소예요.
+이 문서는 팀원이 저장소를 받아서 실행하고, 작업을 올리는 방법을 정리한 가이드예요.
 
-![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
-![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo&logoColor=white)
-![Claude](https://img.shields.io/badge/AirChat-Claude%20Haiku-D97757)
-![Status](https://img.shields.io/badge/단계-프로토타입-3a70fc)
-
-> [!NOTE]
-> 지금은 **프로토타입** 단계예요. 센서 값은 `shared/dummyData.js`의 더미 데이터이고, 이후 라즈베리파이 백엔드로 교체할 예정이에요.
+> 📄 **프로젝트 소개**(왜 만들었는지, 주요 기능, 시스템 구성)는 [PROJECT.md](PROJECT.md)를 봐 주세요.
 
 ---
 
-## 🤔 왜 만들었나요?
+## 1. 처음 시작하기
 
-교실은 CO₂가 금방 오르지만, 바깥 미세먼지가 나쁜 날 무작정 창문을 열면 오히려 공기가 나빠져요.
-AirClass는 **실내 값과 실외 값을 함께 판단**해 지금 해야 할 행동을 알려 줘요.
+1. GitHub 초대 메일(또는 🔔 알림)에서 **Accept invitation**을 눌러요.
+2. 저장소를 받아요.
+   ```bash
+   git clone https://github.com/chanyoungjoo/IoT-Term-Project.git airclass
+   cd airclass
+   ```
+3. 보고 싶은 부분을 실행해요.
 
-| 상황 | AirClass의 동작 |
+| 폴더 | 내용 | 실행 | 자세한 설명 |
+|---|---|---|---|
+| `web/` | 관리자 웹 | `cd web && npm install && npm run dev` | [web/README.md](web/README.md) |
+| `app/` | 선생님 앱 + AirChat | `cd app && npm install && npx expo start` | [app/README.md](app/README.md) |
+| `server/` | AirChat API 서버 | `cd server && npm install && npm run dev` (`.env` 필요) | [server/README.md](server/README.md) |
+| `pm_predict/` | 실외 PM2.5 3시간 예측 (Python) | `pip install -r requirements.txt` 후 각 스크립트 실행 | [pm_predict/README.md](pm_predict/README.md) |
+| `sensor/` | PMS7003·SCD41 테스트 펌웨어 + 대시보드 | ESP32에 `main.py`로 업로드 | [sensor/README.md](sensor/README.md) |
+| `shared/` | 웹·앱 공용 더미 데이터와 판정 규칙 | 직접 실행하지 않음 | — |
+| `deploy/` | 라즈베리파이 배포 설정 (Dockerfile, nginx) | 아래 6번 참고 | — |
+
+> 실행하지 않고 화면만 보고 싶으면 공유된 배포 주소로 접속해요. `/`는 관리자 웹, `/app/`은 앱이에요.
+
+---
+
+## 2. 작업 흐름 (브랜치 → PR → 머지)
+
+`main`은 **항상 동작하는 상태**로 유지해요. 라즈베리파이는 `main`만 받아서 배포해요.
+그래서 `main`에 바로 push하지 않고, **기능마다 브랜치를 만들어 PR로 합쳐요.**
+
+```bash
+# 1) 최신 main에서 새 브랜치 만들기
+git switch main
+git pull origin main
+git switch -c feat/작업이름          # 예: feat/web-alert, fix/app-login
+
+# 2) 작업 후 내 폴더만 추가해서 커밋
+git add web                           # git add . 대신 작업한 폴더를 지정
+git status                            # 올라갈 파일 확인
+git commit -m "feat(web): 알림 필터 추가"
+git push -u origin feat/작업이름
+
+# 3) GitHub에서 PR 만들기 → 확인 → Merge
+
+# 4) 머지 후 정리
+git switch main
+git pull origin main
+git branch -d feat/작업이름
+```
+
+### 브랜치 이름
+
+| 접두어 | 언제 | 예 |
+|---|---|---|
+| `feat/` | 새 기능 | `feat/sensor-mqtt` |
+| `fix/` | 버그 수정 | `fix/app-login` |
+| `docs/` | 문서만 수정 | `docs/readme-guide` |
+| `chore/` | 설정·정리 | `chore/untrack-graphify` |
+
+### 커밋 메시지
+
+`종류(폴더): 무엇을 했는지` 형식으로 써요.
+
+```
+feat(app): 창문 카드 애니메이션
+fix(server): 빈 메시지 400 처리
+docs(pm_predict): README 정리
+```
+
+---
+
+## 3. 꼭 지켜 주세요
+
+| 하지 말 것 | 이유 |
 |---|---|
-| 실내 PM2.5 ≥ 35 | 🌀 공기청정기 자동 ON |
-| CO₂ ≥ 1,000 + 바깥 공기 양호 | 🪟 **창문 열기 추천** → 앱에서 원탭 실행 |
-| CO₂ ≥ 1,000 + 바깥 공기 나쁨 | 🚫 **창문 닫기 추천** + 공기청정기 가동 |
-| 모두 정상 | 😴 절전 대기 |
-
-창문은 **반자동**이에요. 시스템은 추천만 하고, 실제로 여닫는 건 사람이 버튼을 눌러야 해요. (학생 안전 — 손 끼임 방지)
-
----
-
-## ✨ 주요 기능
-
-**📱 사용자 앱 (담임 선생님)**
-- 내 교실 공기질과 실내·외 비교, 상태에 따라 바뀌는 홈 화면
-- 창문 열기·닫기 추천과 원탭 실행, 공기청정기 ON/OFF · 자동 모드
-- 오늘의 공기 기록, 로그인 · 회원가입
-
-**🤖 AirChat (앱 안의 교실 공기 도우미)**
-- "1분 뒤에 청정기 켜줘" → **예약** 제안
-- "CO₂ 1,000 넘고 바깥 괜찮으면 창문 열어줘" → **자동화 규칙** 제안
-- "청정기 왜 켜졌어?" → 제어 기록을 찾아 설명
-- AirChat은 장치를 **직접 움직이지 않아요**. 예약·규칙은 카드로 제안하고, 선생님이 확인해야 등록돼요.
-- 서버에 연결되지 않으면 앱 안의 **기본 응답 모드**로 자동 전환돼요.
-
-**🖥️ 관리자 웹 (행정실)**
-- 층별 교실 상태 맵, 오늘 실내·실외 PM2.5 추이
-- 교실별 모니터링, 장치 일괄 제어, 교실 상세
-- 알림 이력(처리 상태 · CSV), 설정(기준값 · 교실 담임), 로그인 · 계정
+| `.env`, API 키 커밋 | `server/.env`에 Claude API 키가 있어요. 깃에 올라가면 누구나 쓸 수 있어요. 형식은 `server/.env.example`을 참고해요 |
+| `main`에 바로 push | 라즈베리파이 배포가 깨질 수 있어요 |
+| `git add .` | 다른 폴더의 임시 파일, 데이터셋, 로그가 같이 올라갈 수 있어요. 작업한 폴더만 지정해요 |
+| 데이터셋·결과물 커밋 | `pm_predict/iot_dataSet/`, `outputs/`는 용량이 커서 깃에서 제외돼 있어요 |
+| 커밋하지 않고 브랜치 바꾸기 | 수정한 파일이 다른 브랜치 버전으로 바뀌거나 지워질 수 있어요. **바꾸기 전에 항상 `git status`** |
+| 상의 없이 패키지 추가·`npm audit fix` | 버전이 바뀌면 다른 사람 환경이나 라즈베리파이 빌드가 깨질 수 있어요 |
 
 ---
 
-## 🧩 시스템 구성
+## 4. 자주 겪는 문제
 
-```mermaid
-flowchart LR
-    S["📟 센서 노드<br/>PM2.5 · CO₂ · 온습도"] --> PI
-    API["🛰️ 공공 API<br/>실외 PM2.5"] --> PI
-    subgraph PI["🍓 라즈베리파이"]
-        BE["규칙 엔진 · 백엔드"]
-        AC["🤖 AirChat 서버<br/>Claude Haiku"]
-    end
-    BE -->|릴레이| P["🌀 공기청정기"]
-    BE -->|서보 · 사람이 누른 명령만| W["🪟 창문"]
-    BE --> WEB["🖥️ 관리자 웹"]
-    BE --> APP["📱 선생님 앱"]
-    APP <--> AC
-```
-
-웹과 앱은 `web/src/api.js`, `app/src/api.js` **한 파일만 거쳐** 데이터를 가져와요. 실제 백엔드로 바꿀 때는 이 파일만 교체하면 돼요.
-상태 판정과 창문 추천 로직은 `shared/rules.js` 한 곳에 있고 웹·앱이 같이 써요.
+| 증상 | 해결 |
+|---|---|
+| `git pull`했더니 충돌(conflict) | 표시된 파일을 열어 `<<<<<<<` ~ `>>>>>>>` 부분을 정리하고 `git add` → `git commit` |
+| 브랜치를 바꿨더니 내 수정이 사라짐 | 커밋 전이었다면 에디터의 실행 취소나 로컬 기록으로 복구. 앞으로는 커밋 후 바꾸기 |
+| 수정했는데 파일이 예전 내용으로 돌아감 | 에디터에 열린 탭이 예전 내용으로 자동 저장했을 수 있어요. 탭을 닫거나 다시 불러오기 |
+| 앱에서 AirChat이 "기본 응답 모드" | 서버 연결이 안 된 상태예요. `app/.env`의 `EXPO_PUBLIC_API_URL` 확인 |
 
 ---
 
-## 📁 폴더 구조
+## 5. 문서 위치
 
-```
-airclass/
-├── shared/    # 웹·앱 공용: 더미 데이터, 상태 판정 · 자동 제어 규칙
-├── web/       # 관리자 웹 (React + Vite)
-├── app/       # 사용자 앱 (Expo / React Native) + AirChat 화면
-├── server/    # AirChat API 서버 (/api/chat → Claude Haiku)
-├── deploy/    # 라즈베리파이 배포 (Dockerfile, nginx.conf)
-└── docker-compose.yml
-```
+| 문서 | 내용 |
+|---|---|
+| [PROJECT.md](PROJECT.md) | 프로젝트 소개, 주요 기능, 시스템 구성, 앞으로 할 일 |
+| `web/`, `app/`, `server/`, `pm_predict/`, `sensor/` 의 `README.md` | 각 부분의 구조와 실행 방법 |
+| `CLAUDE.md` | Claude Code로 작업할 때의 규칙 |
 
 ---
 
-## 🚀 실행 방법
+## 6. 라즈베리파이 배포 (담당자)
+
+라즈베리파이는 **`main`만** 받아서 배포해요. PR이 머지된 뒤에 담당자가 실행해요.
 
 ```bash
-# 관리자 웹
-cd web && npm install && npm run dev      # http://localhost:5173
-
-# 사용자 앱
-cd app && npm install && npx expo start   # Expo Go로 QR 스캔
+cd ~/airclass
+git pull origin main
+docker compose up -d --build        # 웹(/) · 앱(/app/) · AirChat(/api/)
+curl -s localhost/api/health        # "keySet":true면 AirChat 연결 완료
 ```
 
-## 🍓 라즈베리파이 배포
-
-```bash
-git clone https://github.com/chanyoungjoo/IoT-Term-Project.git airclass && cd airclass
-cp server/.env.example server/.env        # ANTHROPIC_API_KEY 입력 (깃에 올리지 않기)
-docker compose up -d --build              # 웹(/) · 앱(/app/) · AirChat(/api/) 한 번에
-sudo tailscale funnel --bg 80             # 공개 주소 연결
-```
-
-업데이트할 때는 `git pull && docker compose up -d --build`만 하면 돼요.
-`curl -s localhost/api/health`에서 `"keySet":true`가 보이면 AirChat이 연결된 거예요.
-
-> [!WARNING]
-> Funnel 주소는 링크를 아는 누구나 접속할 수 있어요. 데모 계정(admin/1234)은 실제 서버 연결 전에 지워야 해요.
-
----
-
-## 🗺️ 앞으로 할 일
-
-- [ ] 라즈베리파이 백엔드 연결 (`api.js` 교체), 실제 센서 · 공기청정기 · 창문(서보 + 리드 스위치) 연동
-- [ ] AirChat 규칙을 실제 규칙 엔진에 등록
-- [ ] **지역사회 제안**: ML 실외 미세먼지 예측 · 사전 환기 알림, 공기청정기 풍량 자동 조절, 도서관 · 지역아동센터로 확장
-- [ ] 앱 푸시 알림
-
----
-
-<p align="center">🌬️ <b>AirClass</b> — 우리 교실 공기, 한눈에 보고 바로 행동해요.</p>
+처음 설치와 공개 주소 설정은 [PROJECT.md](PROJECT.md)의 **라즈베리파이 배포**를 참고해요.
