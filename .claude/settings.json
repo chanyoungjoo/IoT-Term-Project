@@ -4,19 +4,58 @@
       "Bash(npm test:*)",
       "Bash(npm run lint:*)",
       "Bash(npm run build:*)",
+      "Bash(npm run build:web:*)",
+      "Bash(node --check:*)",
+      "Bash(python3 -m py_compile:*)",
+      "Bash(python -m py_compile:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git branch:*)",
+      "Bash(git rev-parse:*)",
       "Bash(graphify query:*)"
     ],
     "ask": [
       "Bash(npm install:*)",
       "Bash(npm i:*)",
-      "Bash(npx expo install:*)"
+      "Bash(npm uninstall:*)",
+      "Bash(npx expo install:*)",
+      "Bash(pip install:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git switch:*)",
+      "Bash(git checkout:*)",
+      "Bash(git merge:*)",
+      "Bash(git rebase:*)",
+      "Bash(git reset:*)",
+      "Bash(git restore:*)",
+      "Bash(git stash:*)",
+      "Bash(rm:*)"
     ],
     "deny": [
+      "Read(**/.env)",
+      "Edit(**/.env)",
       "Edit(./docs/**)",
-      "Edit(./graphify-out/**)"
+      "Edit(./graphify-out/**)",
+      "Bash(npm audit fix:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git clean:*)"
     ]
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/git-guard.mjs\"",
+            "timeout": 15
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write|MultiEdit",
@@ -24,7 +63,7 @@
           {
             "type": "command",
             "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/check.mjs\"",
-            "timeout": 60
+            "timeout": 120
           }
         ]
       }

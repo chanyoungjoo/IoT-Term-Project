@@ -9,3 +9,16 @@ dist
 
 # graphify 코드 지도 로컬 전용
 graphify-out/
+
+# Python (pm_predict, sensor)
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 예측 데이터셋·결과물 (용량이 커서 깃에 올리지 않음)
+pm_predict/iot_dataSet/
+pm_predict/outputs/
+
+# 센서 대시보드에서 내려받은 측정 기록
+sensor_log_*.csv
