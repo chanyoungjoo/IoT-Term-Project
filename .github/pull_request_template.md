@@ -18,6 +18,7 @@
 
 - [ ] `/verify` 또는 직접 검사 실행 (웹 lint·test·build / 앱 build:web / 문법 검사)
 - [ ] `/self-review`로 셀프 리뷰 (꼭 고칠 것 없음)
+- [ ] 웹·앱 화면이나 `shared/`를 바꿨다면 `npm run e2e` 통과
 - [ ] 화면이 바뀌었다면 캡처 첨부
 
 ## 체크리스트

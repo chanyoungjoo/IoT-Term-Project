@@ -16,7 +16,10 @@
 **2. 저장소 받기 + 처음 한 번 준비**
 ```bash
 git clone https://github.com/chanyoungjoo/IoT-Term-Project.git
-cd IoT-Term-Project/web && npm install && cd ../..   # 자동 검사가 web의 oxlint를 써요
+cd IoT-Term-Project/web && npm install && cd ..      # 자동 검사가 web의 oxlint를 써요
+(cd app && npm install)                               # 앱 E2E가 앱을 웹으로 빌드해요
+npm install && npx playwright install chromium        # E2E 테스트 도구 (루트)
+cd ..
 ```
 
 **3. AI 도구 실행** — 항상 **저장소 루트**에서 실행해요.
@@ -71,6 +74,7 @@ cd IoT-Term-Project && codex      # Codex
 | `pm_predict/` | 실외 PM2.5 3시간 예측 (Python) | `pip install -r requirements.txt` 후 각 스크립트 실행 | [pm_predict/README.md](pm_predict/README.md) |
 | `sensor/` | PMS7003·SCD41 테스트 펌웨어 + 대시보드 | ESP32에 `main.py`로 업로드 | [sensor/README.md](sensor/README.md) |
 | `shared/` | 웹·앱 공용 더미 데이터와 판정 규칙 | 직접 실행하지 않음 | — |
+| `e2e/` | E2E 테스트 (로봇이 관리자 웹·사용자 앱을 직접 눌러 보며 확인) | 루트에서 `npm run e2e` (`e2e:web`, `e2e:app`) | [e2e/README.md](e2e/README.md) |
 | `deploy/` | 라즈베리파이 배포 설정 (Dockerfile, nginx) | 아래 7번 참고 | — |
 
 > 실행하지 않고 화면만 보고 싶으면 공유된 배포 주소로 접속해요. `/`는 관리자 웹, `/app/`은 앱이에요.
@@ -144,6 +148,8 @@ docs(pm_predict): README 정리
 | `git pull`했더니 충돌(conflict) | 표시된 파일을 열어 `<<<<<<<` ~ `>>>>>>>` 부분을 정리하고 `git add` → `git commit` |
 | 브랜치를 바꿨더니 내 수정이 사라짐 | 커밋 전이었다면 에디터의 실행 취소나 로컬 기록으로 복구. 앞으로는 커밋 후 바꾸기 |
 | 수정했는데 파일이 예전 내용으로 돌아감 | 에디터에 열린 탭이 예전 내용으로 자동 저장했을 수 있어요. 탭을 닫거나 다시 불러오기 |
+| `npm run e2e`가 실패 | 터미널에 어느 테스트가 왜 실패했는지 나와요. `npm run e2e:report`로 스크린샷도 볼 수 있어요. 화면을 일부러 바꾼 게 아니면 코드를 고쳐요 |
+| E2E에서 `Executable doesn't exist` | 브라우저가 없어요. 루트에서 `npx playwright install chromium` |
 | 앱에서 AirChat이 "기본 응답 모드" | 서버 연결이 안 된 상태예요. `app/.env`의 `EXPO_PUBLIC_API_URL` 확인 |
 
 ---
@@ -207,9 +213,10 @@ Codex도 **같은 hook 스크립트**를 쓰도록 `.codex/hooks.json`이 준비
 ```bash
 cd web && npm run lint && npm test && npm run build
 cd ../app && npm run build:web
+cd .. && npm run e2e
 ```
 
-**어떤 방법으로 작업하든** PR을 올리면 CI(`web`, `app`, `server`, `python`)가 다시 검사해요. 실패하면 머지할 수 없으니, PR 화면 아래 **Checks**에서 실패한 단계를 확인하고 고쳐요.
+**어떤 방법으로 작업하든** PR을 올리면 CI(`web`, `app`, `server`, `python`, `e2e`)가 다시 검사해요. 실패하면 머지할 수 없으니, PR 화면 아래 **Checks**에서 실패한 단계를 확인하고 고쳐요.
 
 ---
 

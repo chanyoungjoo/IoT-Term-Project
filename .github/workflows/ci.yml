@@ -1,5 +1,5 @@
 # AirClass CI — PR과 main push마다 웹·앱·서버·예측·센서를 검사한다.
-# main 보호 규칙에서 아래 4개 작업(web, app, server, python)을 "통과 필수"로 지정한다.
+# main 보호 규칙에서 아래 5개 작업(web, app, server, python, e2e)을 "통과 필수"로 지정한다.
 name: CI
 
 on:
@@ -38,6 +38,43 @@ jobs:
         run: npm test
       - name: 빌드
         run: npm run build
+
+  # ── E2E: 가짜 브라우저(Playwright)로 관리자 웹과 사용자 앱(웹 빌드)을 직접 눌러 보며 확인
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096   # 앱 웹 빌드(expo export) 메모리
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+            app/package-lock.json
+      - name: 패키지 설치 (루트 Playwright + 웹 + 앱)
+        run: |
+          npm ci --no-audit --no-fund
+          npm ci --no-audit --no-fund --prefix web
+          npm ci --no-audit --no-fund --prefix app
+      - name: 브라우저 설치 (크로미엄)
+        run: npx playwright install --with-deps chromium
+      - name: E2E 실행 (앱은 테스트 전에 자동으로 웹 빌드)
+        run: npm run e2e
+      # 실패하면 스크린샷·녹화가 담긴 리포트를 PR의 Checks → Summary 아래 Artifacts에서 내려받을 수 있음
+      - name: 리포트 올리기
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            e2e/report
+            e2e/test-results
+          retention-days: 7
 
   # ── 사용자 앱: 웹 빌드 (expo export -p web)
   app:
