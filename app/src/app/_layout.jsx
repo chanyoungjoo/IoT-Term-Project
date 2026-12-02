@@ -8,7 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { House, SlidersHorizontal, ChartColumn, User } from 'lucide-react-native';
 import { AirChatIcon } from '../AirChatIcon';
 import { AppState } from '../store';
-import { currentTeacher, getRoom } from '../api';
+import { currentTeacher, getRoom, useDataMode } from '../api';
 import { C, shadow } from '../theme';
 import { T } from '../ui';
 import { EASE, PressScale, SlidingPill, TEMPO, tabTransitionOptions, useAnimatedTo, useReducedMotion } from '../motion';
@@ -27,6 +27,8 @@ const TABS = {
   forecast: { label: '기록', icon: ChartColumn }, // 오늘 CO₂·PM2.5 추세와 환기 기록
   settings: { label: '설정', icon: User },
 };
+// 라이브 모드: 제어·AirChat·기록은 아직 더미 데이터·화면 상태로 동작해서 숨긴다 (실제 데이터 연결 후 다시 연다)
+const LIVE_TABS = ['index', 'settings'];
 
 export default function RootLayout() {
   const [loaded] = useFonts({
@@ -98,6 +100,8 @@ export default function RootLayout() {
 function FloatingTabBar({ state, emitter, navigateToTab }) {
   const insets = useSafeAreaInsets();
   const [w, setW] = useState(0);
+  const isLive = useDataMode() === 'live';
+  const routes = state.routes.filter((r) => !isLive || LIVE_TABS.includes(r.name));
   // 키보드가 올라오면 탭바는 키보드 뒤로 내려가며 사라진다 (채팅 앱의 일반적인 방식).
   // 없애지(null) 않고 키보드와 같은 시간·곡선으로 움직여서, 화면이 툭 튀지 않게 한다.
   const keyboard = useKeyboard();
@@ -118,10 +122,10 @@ function FloatingTabBar({ state, emitter, navigateToTab }) {
       accessibilityRole="tablist" accessibilityElementsHidden={keyboard.visible}
       onLayout={(e) => setW(e.nativeEvent.layout.width - 14)} // 테두리 1 + 안쪽 여백 6, 양쪽
     >
-      <SlidingPill index={state.index} count={state.routes.length} width={w} gap={4} style={s.pill} />
-      {state.routes.map((route, i) => {
+      <SlidingPill index={Math.max(0, routes.findIndex((r) => r.key === state.routes[state.index].key))} count={routes.length} width={w} gap={4} style={s.pill} />
+      {routes.map((route) => {
         const tab = TABS[route.name];
-        const on = state.index === i;
+        const on = state.routes[state.index].key === route.key;
         return (
           <PressScale
             key={route.key} style={s.tab} scaleTo={0.92}

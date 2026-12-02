@@ -1,7 +1,8 @@
 // AirClass E2E 설정 (Playwright)
 // - web: 관리자 웹 (Vite 개발 서버)
 // - app: 사용자 앱 웹 빌드 (expo export → /app/ 에서 서빙, 라즈베리파이와 같은 주소 구조)
-// - 실행: 저장소 루트에서 npm run e2e (전체) / npm run e2e:web / npm run e2e:app
+// - live: 라이브 모드(화면의 데이터 전환 버튼)를 가짜 /api/live 응답으로 확인. 웹·앱 서버를 같이 쓴다
+// - 실행: 저장소 루트에서 npm run e2e (전체) / npm run e2e:web / npm run e2e:app / npm run e2e:live
 // - 테스트용 서버는 Playwright가 알아서 켜고 끈다. 앱은 실행할 때마다 새로 빌드한다(1~2분).
 import { defineConfig, devices } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
@@ -43,6 +44,8 @@ export default defineConfig({
       name: 'app', testDir: './app-web',
       use: { ...devices['Pixel 7'], baseURL: `http://localhost:${APP_PORT}` },
     },
+    // 라이브 모드 (웹·앱): 전환 버튼으로 '실제 센서'를 고르고, /api/live를 가짜 응답으로 바꿔 확인
+    { name: 'live', testDir: './live', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     // 나중에 추가: { name: 'server', testDir: './server' }, { name: 'mqtt', testDir: './mqtt' } ...
   ],
 

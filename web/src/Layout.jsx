@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Wind, LayoutGrid, House, Sun, Bell, SlidersHorizontal, LogOut } from 'lucide-react'
-import { controlLog, scenarios, getSnapshot } from './api.js'
+import { Wind, LayoutGrid, House, Sun, Bell, SlidersHorizontal, LogOut, Radio } from 'lucide-react'
+import { controlLog, scenarios, getSnapshot, useDataMode, setDataMode } from './api.js'
+import Live from './pages/Live.jsx'
 import { useAuth } from './auth/useAuth.js'
+import { Segmented } from './ui.jsx'
 
 const NAV = [
   { to: '/', label: '대시보드', icon: LayoutGrid },
@@ -11,6 +13,9 @@ const NAV = [
   { to: '/alerts', label: '알림 이력', icon: Bell },
   { to: '/settings', label: '설정', icon: SlidersHorizontal },
 ]
+
+// 라이브 모드: 실제 연결 교실 1개만 보여 준다. 다른 화면은 아직 더미 데이터를 쓰므로 숨긴다.
+const LIVE_NAV = [{ to: '/', label: '실시간 교실', icon: Radio }]
 
 const hhmm = () => new Date().toTimeString().slice(0, 5)
 
@@ -24,6 +29,7 @@ export default function Layout() {
   const [edits, setEdits] = useState({})
   const [log, setLog] = useState(controlLog)
   const snap = useMemo(() => getSnapshot(scenario, edits), [scenario, edits])
+  const isLive = useDataMode() === 'live'
 
   const ctx = {
     snap, log,
@@ -44,16 +50,17 @@ export default function Layout() {
         <div className="logo">
           <span className="logo-mark"><Wind size={20} aria-hidden /></span>
           AirClass
+          {isLive && <span className="live-badge">LIVE</span>}
         </div>
         <nav className="nav" aria-label="주 메뉴">
-          {NAV.map(({ to, label, icon: Icon }) => (
+          {(isLive ? LIVE_NAV : NAV).map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === '/'}>
               <Icon size={20} aria-hidden />
               {label}
             </NavLink>
           ))}
         </nav>
-        {pathname === '/' && (
+        {!isLive && pathname === '/' && (
           <div className="scenario">
             <strong>시연용 시나리오</strong>
             {['pm', 'co2', 'outdoorBad'].map((k) => (
@@ -64,6 +71,14 @@ export default function Layout() {
             <button type="button" className="link" onClick={() => setScenario('base')}>처음 상태로 되돌리기</button>
           </div>
         )}
+        {/* 데이터 모드 전환: 시연 데이터(더미) ↔ 실제 센서(라이브). 한 화면에 둘이 섞이지 않는다 */}
+        <div className="mode-switch">
+          <strong>데이터</strong>
+          <Segmented
+            label="데이터 모드" value={isLive ? 'live' : 'dummy'} onChange={setDataMode}
+            options={[{ value: 'dummy', label: '시연 데이터' }, { value: 'live', label: '실제 센서' }]}
+          />
+        </div>
         <div className="profile">
           <span className="avatar" aria-hidden>{user.name[0]}</span>
           <div>
@@ -76,7 +91,7 @@ export default function Layout() {
       <main className="main">
         {/* 경로가 바뀔 때마다 다시 마운트해 진입 애니메이션을 재생 */}
         <div className="page" key={pathname}>
-          <Outlet context={ctx} />
+          {isLive ? <Live /> : <Outlet context={ctx} />}
         </div>
       </main>
     </div>

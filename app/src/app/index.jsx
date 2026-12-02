@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronDown, Cloud, Thermometer, Droplet } from 'lucide-react-native';
+import { ChevronDown, Cloud, Thermometer, Droplet, RadioTower, TriangleAlert } from 'lucide-react-native';
 import { MaskIcon } from '../MaskIcon';
 import { THRESHOLDS } from '../../../shared/rules';
-import { currentTeacher, getRoomView, school } from '../api';
+import { currentTeacher, getRoomView, school, useLive } from '../api';
 import { useAppState } from '../store';
 import { C, GRAD, HERO, LEVEL } from '../theme';
 import { useScrollTop } from '../useScrollTop';
@@ -20,12 +20,19 @@ const inRange = (v, [lo, hi]) => v >= lo && v <= hi;
 const floorText = (room) => (room.floor === 's' ? '특별실' : `${school.building} ${room.floor}층`);
 
 export default function Home() {
+  // 라이브 모드: 실제 센서값만 쓴다. 아직 받은 값이 없으면 더미로 채우지 않고 '데이터 없음' 화면
+  const live = useLive();
+  if (live && !live.view) return <LiveEmpty live={live} />;
+  return <HomeBody live={live} />;
+}
+
+function HomeBody({ live }) {
   const insets = useSafeAreaInsets();
   const { roomId, setRoomId, demo, setDemo, windowEdits, setWindowOpen, user } = useAppState();
   // 탭에 들어올 때 항상 맨 위부터. 로그인·로그아웃 때도 맨 위로 (홈은 로그인 화면 뒤에 남아 있어서)
   const scrollRef = useScrollTop();
   useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [user]);
-  const v = getRoomView(roomId, demo, windowEdits[roomId]);
+  const v = live ? live.view : getRoomView(roomId, demo, windowEdits[roomId]);
   const { sensor, decision, outPm, outState } = v;
   const hero = HERO[decision.rule];
   const co2Lv = sensor.co2 >= THRESHOLDS.co2High ? 'warn' : 'ok';
@@ -48,14 +55,21 @@ export default function Home() {
           markBg={onHero ? 'rgba(255,255,255,0.22)' : hero.fg} markFg={onHero ? '#fff' : hero.bg}
         />
         <PressScale
-          style={[s.roomPick, { backgroundColor: hero.chip }]} onPress={() => setRoomId(nextRoom)}
+          style={[s.roomPick, { backgroundColor: hero.chip }]} onPress={live ? undefined : () => setRoomId(nextRoom)}
+          disabled={!!live} // 라이브 모드는 실제 연결 교실 1개뿐
           accessibilityRole="button" accessibilityLabel={`교실 선택: 지금 ${v.room.name}`}
-          accessibilityHint={`누르면 ${myRooms.length}개 교실을 차례로 바꿔요`}
+          accessibilityHint={live ? undefined : `누르면 ${myRooms.length}개 교실을 차례로 바꿔요`}
         >
           <T w={700} size={16} color={hero.fg}>{v.room.name}</T>
-          <T size={15} color={hero.sub}>{floorText(v.room)}</T>
-          <ChevronDown size={18} color={hero.fg} />
+          <T size={15} color={hero.sub}>{live ? '실제 센서' : floorText(v.room)}</T>
+          {!live && <ChevronDown size={18} color={hero.fg} />}
         </PressScale>
+        {live && (
+          <View style={s.liveRow}>
+            <View style={s.liveBadge}><T w={800} size={11} color="#fff">LIVE</T></View>
+            <T size={13} color={hero.sub}>{live.ageText}</T>
+          </View>
+        )}
 
         {/* 숫자 카드(같은 폭) · 창문 그림 · 숫자 카드. 카드 폭이 같아서 숫자 길이가 달라져도 창문은 항상 가운데 */}
         <View style={s.compare}>
@@ -78,12 +92,20 @@ export default function Home() {
       </Animated.View>
 
       <View style={s.body}>
+        {/* 라이브: 받다가 끊기면 마지막 값임을 알린다 */}
+        {live?.status === 'stale' && (
+          <Card style={[s.staleCard]}>
+            <TriangleAlert size={18} color={LEVEL.warn.fg} />
+            <T w={600} size={14} color={LEVEL.warn.fg} style={{ flex: 1 }}>새 값이 들어오지 않아요 · {live.ageText}. 아래는 마지막으로 받은 값이에요.</T>
+          </Card>
+        )}
         {/* 창문 카드: 추천 + 원탭 실행 (지금 할 일 카드를 대신함) */}
         <FadeIn delay={100}>
           <WindowCard
             open={v.window.open} online={v.window.online} rec={v.windowRec}
-            onSet={(open) => setWindowOpen(roomId, open)}
-            note={windowEdits[roomId] !== undefined ? `방금 창문을 ${windowEdits[roomId] ? '열었어요' : '닫았어요'}` : null}
+            onSet={(open) => { if (!live) setWindowOpen(roomId, open); }} // 라이브: 실제 명령(cmd) 연결 전이라 화면만 바꾸지 않는다
+            note={live ? '창문 원격 제어는 엣지 서버 명령 연결 후에 열려요'
+              : windowEdits[roomId] !== undefined ? `방금 창문을 ${windowEdits[roomId] ? '열었어요' : '닫았어요'}` : null}
           />
         </FadeIn>
         <FadeIn delay={120}>
@@ -118,16 +140,35 @@ export default function Home() {
             </T>
           </Card>
         </FadeIn>
-        <FadeIn delay={400}>
+        {!live && <FadeIn delay={400}>
           <Card style={{ gap: 10 }}>
             <T w={700} size={14} color={C.textSub}>시연용 상태 전환</T>
             <Segmented label="시연용 상태" value={demo} onChange={setDemo}
               options={[{ value: 'normal', label: '정상' }, { value: 'co2', label: 'CO₂ 높음' }, { value: 'outdoorBad', label: '실외 나쁨' }]} />
             {!v.isDemo && <T size={12} color={C.textSub}>시연값은 2학년 2반에만 적용돼요. 지금은 이 교실의 실제 더미값이에요.</T>}
           </Card>
-        </FadeIn>
+        </FadeIn>}
       </View>
     </ScrollView>
+  );
+}
+
+// 라이브 모드에서 아직 받은 값이 없을 때
+function LiveEmpty({ live }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top, paddingHorizontal: 20 }}>
+      <Header />
+      <View style={s.emptyBox} accessibilityRole="summary">
+        <RadioTower size={44} color={C.textSub} />
+        <View style={s.liveBadge}><T w={800} size={11} color="#fff">LIVE</T></View>
+        <T w={800} size={24} style={s.center}>데이터 없음</T>
+        <T size={15} color={C.textSub} style={s.center}>{live.ageText}</T>
+        <T size={13} color={C.textSub} style={[s.center, { lineHeight: 20 }]} lineBreakStrategyIOS="hangul-word">
+          센서와 엣지 서버(라즈베리파이)가 켜져 있는지 확인해 주세요.
+        </T>
+      </View>
+    </View>
   );
 }
 
@@ -178,6 +219,10 @@ const s = StyleSheet.create({
   // 히어로 위로 올라오는 시트: 위쪽 모서리만 둥글게, 카드는 이 시트 안에 놓인다
   body: { paddingHorizontal: 16, paddingTop: 20, marginTop: -28, gap: 12, backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   row: { flexDirection: 'row', gap: 12 },
+  liveRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  liveBadge: { backgroundColor: '#e03131', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  staleCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: LEVEL.warn.bg },
+  emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 120 },
   cmpRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
   cmpTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: '#eef1f7', overflow: 'hidden' },
   cmpFill: { height: '100%', borderRadius: 5 },

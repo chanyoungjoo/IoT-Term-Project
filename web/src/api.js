@@ -1,5 +1,7 @@
-// 데이터 접근은 이 파일만 거친다. 지금은 더미 데이터, 나중에 FastAPI 호출로 교체.
+// 데이터 접근은 이 파일만 거친다. 더미/라이브 모드 전환도 여기서만 한다 (CLAUDE.md "데이터 모드").
+import { useSyncExternalStore } from 'react'
 import * as d from '../../shared/dummyData.js'
+import { createLiveStore, createModeStore, liveFreshness, liveView } from '../../shared/live.js'
 import { applyScenario, pickOutdoorPm, outdoorStatus, decide, recommendWindow } from '../../shared/rules.js'
 
 export const { school, currentAdmin, FLOORS, SPEEDS, scenarios, controlLog, RULES, historyFor, alertHistory } = d
@@ -34,4 +36,28 @@ export function getSnapshot(scenarioKey = 'base', edits = {}) {
     windows,
     alerts: [...sc.newAlerts, ...d.alerts],
   }
+}
+
+// ─────────────────────────────────────────────
+// 데이터 모드: 'dummy'(시연 데이터) | 'live'(실제 센서)
+// 처음 값은 환경변수(VITE_DATA_MODE=live면 라이브), 화면의 전환 버튼(setDataMode)으로 바꾼다.
+// 화면은 환경변수를 직접 읽지 않고 useDataMode() / useLive()로만 분기한다.
+// ─────────────────────────────────────────────
+const modeStore = createModeStore(import.meta.env?.VITE_DATA_MODE === 'live' ? 'live' : 'dummy')
+export const setDataMode = modeStore.set
+export const useDataMode = () => useSyncExternalStore(modeStore.subscribe, modeStore.get)
+
+// 라이브 값은 라이브 모드일 때만 받아 온다 (구독이 없으면 요청도 멈춤)
+const liveStore = createLiveStore()
+const NO_LIVE = { data: null }
+const noSubscribe = () => () => {}
+const noLive = () => NO_LIVE
+
+// 라이브 모드의 현재 값. 더미 모드에서는 null.
+// { status: 'connecting'|'ok'|'stale', ageText, error, view } — view는 데이터가 없으면 null (더미로 채우지 않음)
+export function useLive() {
+  const live = useDataMode() === 'live'
+  const state = useSyncExternalStore(live ? liveStore.subscribe : noSubscribe, live ? liveStore.getState : noLive)
+  if (!live) return null
+  return { ...liveFreshness(state), error: state.error, view: state.data ? liveView(state.data) : null }
 }
