@@ -1,0 +1,125 @@
+// 라이브 모드 E2E: 화면의 데이터 전환 버튼으로 '실제 센서'를 고르고, /api/live를 가짜 응답으로 바꿔서 확인한다.
+// - 받은 값만 보이고, 더미 교실·시나리오·시연 프리셋은 보이지 않는다
+// - 값이 없으면 "데이터 없음", 1분 넘게 새 값이 없으면 "끊김" 안내
+// 실제 센서·엣지 서버는 쓰지 않는다 (CI에는 하드웨어가 없음). 응답 형태는 shared/live.js의 약속을 따른다.
+import { test, expect, login, DEMO_ACCOUNT } from '../fixtures/test.js'
+import { sampleLive } from '../../shared/live.js'
+
+const APP_URL = 'http://localhost:5299/app/' // playwright.config.js의 APP_PORT
+
+// 더미 견본을 바탕으로, 더미에 없는 값(PM2.5 42, CO₂ 1,234)을 넣은 "실제" 응답
+function payload({ pm25 = 42, co2 = 1234, agoMs = 0 } = {}) {
+  const s = sampleLive('2-2')
+  const measuredAt = new Date(Date.now() - agoMs).toISOString()
+  return { ...s, room: { ...s.room, name: '미니어처 교실', sensor: { ...s.room.sensor, pm25, co2, measuredAt } } }
+}
+
+// /api/live 응답을 바꿔 끼운다. body가 함수면 요청마다 새로 만든다.
+async function serveLive(page, body) {
+  await page.route('**/api/live', (r) => r.fulfill({ json: typeof body === 'function' ? body() : body }))
+  await page.route('**/api/health', (r) => r.fulfill({ json: { ok: true, keySet: false } }))
+}
+
+// 관리자 웹: 로그인 → 왼쪽 아래 '데이터' 전환에서 '실제 센서'
+async function webLive(page) {
+  await login(page)
+  await page.getByRole('group', { name: '데이터 모드' }).getByRole('button', { name: '실제 센서' }).click()
+}
+
+test.describe('관리자 웹 (라이브)', () => {
+  test('아직 받은 값이 없으면 더미 대신 "데이터 없음"', async ({ page }) => {
+    await serveLive(page, {}) // 서버는 켜졌지만 약속한 형태가 아님 → 받지 않음
+    await webLive(page)
+    await expect(page.getByRole('heading', { name: '데이터 없음' })).toBeVisible()
+    await expect(page.getByText('아직 받은 데이터가 없어요').first()).toBeVisible()
+    await expect(page.locator('.live-badge')).toHaveText('LIVE')
+    // 더미 화면·시나리오가 섞이지 않는다
+    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(['실시간 교실'])
+    await expect(page.getByText('시연용 시나리오')).toHaveCount(0)
+    await expect(page.getByText('2학년 4반')).toHaveCount(0)
+  })
+
+  test('시연 데이터로 돌아오면 원래 화면, 선택은 새로고침해도 유지', async ({ page }) => {
+    await serveLive(page, () => payload())
+    await webLive(page)
+    await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible() // 마지막 선택 기억
+    await page.getByRole('group', { name: '데이터 모드' }).getByRole('button', { name: '시연 데이터' }).click()
+    await expect(page.getByRole('heading', { name: '전체 교실 공기질 현황' })).toBeVisible()
+    await expect(page.locator('.live-badge')).toHaveCount(0)
+    await expect(page.getByText('미니어처 교실')).toHaveCount(0)
+  })
+
+  test('받은 실제 값만 보여 준다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    await webLive(page)
+    await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
+    await expect(page.locator('.stat', { hasText: '실내 PM2.5' })).toContainText('42')
+    await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('1,234')
+    await expect(page.getByText('방금 받았어요')).toBeVisible()
+    await expect(page.getByText('공기청정기로 정화하고 있어요')).toBeVisible() // PM2.5 42 ≥ 35 → 규칙 1
+    await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('값이 바뀌면 다시 받아 온다', async ({ page }) => {
+    let pm25 = 20
+    await serveLive(page, () => payload({ pm25 }))
+    await webLive(page)
+    const pm = page.locator('.stat', { hasText: '실내 PM2.5' })
+    await expect(pm).toContainText('20')
+    pm25 = 51
+    await expect(pm).toContainText('51', { timeout: 12_000 }) // 5초마다 받아 옴
+  })
+
+  test('1분 넘게 새 값이 없으면 끊김을 알린다', async ({ page }) => {
+    await serveLive(page, () => payload({ agoMs: 3 * 60_000 }))
+    await webLive(page)
+    await expect(page.getByRole('alert')).toContainText('새 값이 들어오지 않아요')
+    await expect(page.getByRole('alert')).toContainText('마지막 수신 3분 전')
+  })
+})
+
+test.describe('사용자 앱 (라이브)', () => {
+  test.use({ viewport: { width: 412, height: 915 }, isMobile: true, hasTouch: true })
+
+  async function appLogin(page) {
+    await page.goto(APP_URL)
+    await page.getByPlaceholder('아이디').fill(DEMO_ACCOUNT.id)
+    await page.getByPlaceholder('비밀번호').fill(DEMO_ACCOUNT.pw)
+    await page.getByRole('button', { name: '로그인', exact: true }).click()
+    await expect(page.getByRole('button', { name: '로그인', exact: true })).toHaveCount(0)
+    // 설정 탭 → '데이터'에서 '실제 센서' → 홈
+    await page.getByRole('tab', { name: '설정' }).click()
+    await page.getByRole('radio', { name: '실제 센서' }).click()
+    await page.getByRole('tab', { name: '홈' }).click()
+  }
+
+  test('아직 받은 값이 없으면 "데이터 없음", 탭은 홈·설정만', async ({ page }) => {
+    await serveLive(page, {})
+    await appLogin(page)
+    await expect(page.getByText('데이터 없음', { exact: true })).toBeVisible()
+    await expect(page.getByRole('tab')).toHaveText(['홈', '설정'])
+  })
+
+  test('받은 실제 값만 보이고 시연 전환은 숨긴다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    await appLogin(page)
+    const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
+    await expect(v('미니어처 교실')).toBeVisible()
+    await expect(v('LIVE')).toBeVisible()
+    await expect(v('1,234')).toBeVisible()
+    await expect(v('방금 받았어요')).toBeVisible()
+    await expect(page.getByText('시연용 상태 전환')).toHaveCount(0)
+  })
+
+  test('시연 데이터로 돌아오면 탭과 시연 전환이 다시 보인다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    await appLogin(page)
+    await page.getByRole('tab', { name: '설정' }).click()
+    await page.getByRole('radio', { name: '시연 데이터' }).click()
+    await expect(page.getByRole('tab')).toHaveText(['홈', '제어', 'AirChat', '기록', '설정'])
+    await page.getByRole('tab', { name: '홈' }).click()
+    await expect(page.getByText('시연용 상태 전환').filter({ visible: true })).toBeVisible()
+  })
+})

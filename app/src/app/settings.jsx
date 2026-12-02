@@ -5,10 +5,10 @@ import { ChevronRight, LogOut } from 'lucide-react-native';
 import { useScrollTop } from '../useScrollTop';
 import Constants from 'expo-constants';
 import { THRESHOLDS } from '../../../shared/rules';
-import { currentTeacher, getRoom, school } from '../api';
+import { currentTeacher, getRoom, school, setDataMode, useDataMode } from '../api';
 import { useAppState } from '../store';
 import { C } from '../theme';
-import { T, Card, Header } from '../ui';
+import { T, Card, Header, Segmented } from '../ui';
 import { FadeIn, PressScale } from '../motion';
 
 const fmt = (n) => n.toLocaleString('ko-KR');
@@ -19,6 +19,7 @@ export default function Settings() {
   const router = useRouter();
   const { roomId, setRoomId, logout } = useAppState();
   const homeRoom = getRoom(currentTeacher.defaultRoomId);
+  const mode = useDataMode();
 
   const limits = [
     ['실내 PM2.5', `${THRESHOLDS.indoorPm25Bad}㎍/㎥ 이상이면 나쁨`],
@@ -44,7 +45,19 @@ export default function Settings() {
         </View>
       </Card></FadeIn>
 
-      <FadeIn delay={130}><Card style={s.section}>
+      {/* 데이터 모드 전환: 시연 데이터(더미) ↔ 실제 센서(라이브). 한 화면에 둘이 섞이지 않는다 */}
+      <FadeIn delay={100}><Card style={[s.section, { gap: 10, paddingBottom: 16 }]}>
+        <T w={600} size={13} color={C.textSub}>데이터</T>
+        <Segmented label="데이터 모드" value={mode} onChange={setDataMode}
+          options={[{ value: 'dummy', label: '시연 데이터' }, { value: 'live', label: '실제 센서' }]} />
+        <T size={12} color={C.textSub} style={{ lineHeight: 18 }}>
+          {mode === 'live'
+            ? '미니어처 교실의 실제 센서값만 보여요. 제어·AirChat·기록은 연결 후에 열려요.'
+            : '발표·개발용 시연 데이터예요. 실제 센서값이 아니에요.'}
+        </T>
+      </Card></FadeIn>
+
+      {mode === 'dummy' && <FadeIn delay={130}><Card style={s.section}>
         <T w={600} size={13} color={C.textSub}>내 교실 관리</T>
         {currentTeacher.roomIds.map((id, i) => {
           const r = getRoom(id);
@@ -67,7 +80,7 @@ export default function Settings() {
             </PressScale>
           );
         })}
-      </Card></FadeIn>
+      </Card></FadeIn>}
 
       <FadeIn delay={200}><Card style={s.section}>
         <T w={600} size={13} color={C.textSub}>알림 기준값</T>

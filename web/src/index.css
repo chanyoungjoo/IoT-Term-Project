@@ -242,7 +242,7 @@ th[aria-sort='ascending'] .th-sort, th[aria-sort='descending'] .th-sort { color:
 .scenario p { margin: 0 0 4px; font-size: 13px; color: var(--text-sub); line-height: 1.5; }
 .scenario .btn { justify-content: flex-start; }
 .scenario .link { align-self: flex-start; margin-top: 4px; }
-.scenario + .profile { margin-top: 16px; }
+.scenario + .mode-switch { margin-top: 16px; }
 
 @media (max-width: 1200px) {
   .dash-grid { grid-template-columns: 1fr; }
@@ -374,3 +374,20 @@ th[aria-sort='ascending'] .th-sort, th[aria-sort='descending'] .th-sort { color:
 .pw-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px; margin: 4px 0 8px; border-radius: 12px; background: var(--bg); }
 .pw-form .text-field input { max-width: none; }
 .pw-form-foot { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; }
+
+/* 라이브 모드 (실제 센서값) */
+.live-badge { padding: 2px 8px; border-radius: 6px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
+.live-banner { display: flex; align-items: center; gap: 10px; padding: 12px 16px; margin-bottom: 16px; border-radius: var(--radius-sm); background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
+.live-empty { text-align: center; padding: 48px 24px; }
+.live-empty h2 { margin: 12px 0 6px; font-size: 22px; }
+.live-empty p { margin: 4px 0; color: var(--text-sub); }
+.live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+.live-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.live-rows div { display: flex; justify-content: space-between; gap: 12px; }
+.live-rows dt { color: var(--text-sub); }
+.live-rows dd { margin: 0; font-weight: 600; text-align: right; }
+.mode-switch { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 0 16px; }
+.mode-switch strong { font-size: 13px; color: var(--text-sub); font-weight: 600; padding-left: 2px; }
+.mode-switch .seg { width: 100%; }
+.mode-switch .seg button { flex: 1; padding: 7px 6px; }
+.mode-switch + .profile { margin-top: 0; }
