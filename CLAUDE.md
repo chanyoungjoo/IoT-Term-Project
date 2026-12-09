@@ -3,16 +3,17 @@
 학교 교실의 공기질(PM2.5, CO₂, 온습도)과 실외 미세먼지를 함께 보고,
 공기청정기를 자동으로 제어하고, 창문 열기·닫기를 추천해 사람이 원탭으로 실행하게 하는 IoT 시스템이다.
 웹·앱은 아직 `shared/dummyData.js`의 더미 데이터를 쓰는 **프로토타입**이고, 센서 펌웨어·AirChat 서버·실외 PM2.5 예측은 따로 진행 중이다.
-텀프로젝트 실제 구현은 **미니어처 교실 1개**(실내·실외 공간 분리)에 연결한다. 라즈베리파이가 엣지 서버로 io7(MQTT)과 io7app(Python, 판단·저장)을 돌린다.
+텀프로젝트 실제 구현은 **미니어처 교실 1개**(실내·실외 공간 분리)에 연결한다. IoT 플랫폼은 **io7**을 쓴다: 라즈베리파이 = io7 엣지(로컬 브로커·게이트웨이, io7app으로 판단·자동 제어), EC2 = io7 클라우드(장치 등록·기록·대시보드).
 
 이 파일은 **팀 전체 공통 규칙**이다. 폴더별 세부 규칙은 각 폴더의 `CLAUDE.md`에 있다 (`web/`, `app/`, `server/`, `pm_predict/`, `sensor/`).
-하네스 전체 설명은 `HARNESS.md`에 있다.
+하네스 전체 설명은 `HARNESS.md`에, io7 코드 패러다임(펌웨어·io7app)은 `IO7.md`에 있다.
 
 ## 폴더 구조
 
 ```
 airclass/
 ├── CLAUDE.md · AGENTS.md · HARNESS.md   # AI 작업 지침과 하네스 설명
+├── IO7.md          # io7 코드 패러다임 참고용 (메시지 약속, IO7FuPython·io7app 패턴, 원문 링크)
 ├── .claude/        # Claude Code 하네스: 권한, 자동 검사 hook, /verify · /self-review 명령
 ├── .github/        # CI(ci.yml), PR 템플릿, CODEOWNERS
 ├── docs/           # 디자인 기준 이미지 (수정 금지)
@@ -28,6 +29,10 @@ airclass/
 
 - 데이터와 판정 로직은 **반드시 `shared/`에서 import** 한다. 웹·앱에 숫자(35, 1000 등)나 규칙을 하드코딩하지 않는다.
 - 웹·앱의 데이터 접근은 `web/src/api.js`, `app/src/api.js` 한 파일만 거친다. 더미/라이브 모드 전환도 이 파일에서만 한다 (아래 "데이터 모드").
+
+## io7 (IoT 플랫폼)
+
+센서 펌웨어(IO7FuPython)와 판단 로직(io7app) 코드는 **`IO7.md`의 패턴을 참고해서** 짠다. io7은 널리 알려진 라이브러리가 아니라서 함수 이름을 추측하지 않고, `IO7.md`에 없는 기능은 거기 적힌 원문(기준 버전)을 확인한다.
 
 ## 데이터 모드 (더미 / 라이브)
 
@@ -75,7 +80,8 @@ airclass/
 | 사용자 앱 | Expo SDK 58 (React Native), expo-router, react-native-svg, lucide-react-native, JavaScript |
 | AirChat 서버 | Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk` (Claude Haiku) |
 | 실외 PM2.5 예측 | Python, pandas, scikit-learn, statsmodels, matplotlib |
-| 센서 펌웨어 | ESP32 + MicroPython (PMS7003: UART, SCD41: I2C) |
+| 센서 펌웨어 | ESP32 + MicroPython (PMS7003: UART, SCD41: I2C), io7 장치 라이브러리 IO7FuPython |
+| IoT 플랫폼 | io7 클라우드(EC2) · io7 엣지(라즈베리파이) · io7app(Python 3.10+, 판단 로직) — 참고는 `IO7.md` |
 
 - 위에 없는 라이브러리를 추가하려면 먼저 물어본다.
 - UI 문구는 전부 **한국어**. 사용자에게 보이는 문장은 "~해요" 체.

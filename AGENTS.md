@@ -1,6 +1,6 @@
 # AGENTS.md — AI 코딩 도구 공통 지침 (AirClass)
 
-이 저장소의 **전체 규칙은 `CLAUDE.md`**에 있다. Claude Code가 아닌 도구(Cursor, Codex 등)도 작업 전에 루트 `CLAUDE.md`와, 작업하는 폴더의 `CLAUDE.md`(`web/`, `app/`, `server/`, `pm_predict/`, `sensor/`)를 먼저 읽는다.
+이 저장소의 **전체 규칙은 `CLAUDE.md`**에 있고, io7 코드 패러다임은 `IO7.md`에 있다. Claude Code가 아닌 도구(Cursor, Codex 등)도 작업 전에 루트 `CLAUDE.md`와, 작업하는 폴더의 `CLAUDE.md`(`web/`, `app/`, `server/`, `pm_predict/`, `sensor/`)를 먼저 읽는다.
 아래는 그중 반드시 지켜야 하는 핵심만 모은 것이다.
 
 ## 핵심 규칙
@@ -14,6 +14,7 @@
 7. UI 문구는 한국어, 사용자에게 보이는 문장은 "~해요" 체. 웹·앱은 JavaScript(TypeScript 아님).
 8. AirChat(LLM)은 장치를 직접 제어하지 않는다. 제안 카드만 만들고 사람이 눌러야 등록된다.
 9. 데이터 모드(더미/라이브)는 `api.js`에서만 고른다. 라이브 모드에서는 더미 값으로 대체하지 않고, 라이브 응답 형태를 바꾸면 `shared/dummyData.js`도 같은 형태로 고친다. E2E·CI는 더미 모드로 돌리며 더미 데이터를 지우지 않는다. (자세한 내용은 `CLAUDE.md`의 "데이터 모드")
+10. io7 펌웨어(IO7FuPython)·io7app 코드는 `IO7.md`의 패턴을 참고한다. 함수 이름을 추측하지 않는다.
 
 ## 작업을 끝내기 전 확인
 
