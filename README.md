@@ -168,6 +168,7 @@ docs(pm_predict): README 정리
 | `CLAUDE.md` (루트·폴더별) | AI(Claude Code)가 작업 전에 읽는 프로젝트 규칙 |
 | `AGENTS.md` | Codex, Cursor 등 다른 AI 도구용 핵심 규칙 |
 | [HARNESS.md](HARNESS.md) | 하네스(자동 검사·git 가드·CI·승인 규칙) 전체 설명 |
+| [IO7.md](IO7.md) | io7 코드 패러다임 (센서 펌웨어·io7app을 짤 때 AI가 참고하는 문서) |
 | [e2e/README.md](e2e/README.md) | E2E 테스트가 무엇을 확인하는지, 실패했을 때 보는 법 |
 
 ---
@@ -221,6 +222,30 @@ cd web && npm run lint && npm test && npm run build
 cd ../app && npm run build:web
 cd .. && npm run e2e
 ```
+
+### 6-4. io7 코드(펌웨어·io7app) 요청하기
+
+센서 펌웨어(ESP32)와 판단 로직(io7app)은 **io7 방식**으로 짜요. io7은 잘 알려진 라이브러리가 아니라서, AI가 [IO7.md](IO7.md)를 참고해서 짜도록 하네스가 안내해요. 평소처럼 요청하면 돼요.
+
+**요청 예시**
+- io7app: "indoor1의 status 이벤트에서 pm25가 35 이상이면 ctrl1에 purifier on 명령을 보내는 io7app 코드를 짜 줘"
+- 펌웨어: "SCD41로 CO2를 읽어서 io7로 보내는 ESP32 펌웨어를 sensor 폴더에 짜 줘"
+- **장치 ID, 이벤트 이름, `d` 안의 필드 이름**을 같이 적으면 결과가 더 정확해요.
+
+**결과 확인**
+
+| 확인할 것 | 정상 |
+|---|---|
+| 작업 기록(`Ctrl + O`로 펼치기)에 `Read(IO7.md)` | 코드를 쓰기 **전에** 있어요 |
+| io7app | `@app.on_event`로 받고 `app.send_cmd`로 보내요. `iot3/...` 토픽 문자열을 직접 만들지 않아요 |
+| 펌웨어 | `main.py`에는 `import device`만, 실제 코드는 `device.py`. 이벤트는 `{'d': ...}`로 감싸요 |
+| 비밀값 | `.env`·`device.cfg`·`wifi.cfg`에 실제 토큰이 들어가지 않아요 (예시만) |
+| 문법 | `python3 -m py_compile <파일>` 통과 |
+
+**알아 둘 점**
+- AI가 "io7에서는 그렇게 할 수 없어요"라고 하면 **정상**이에요. 예를 들어 io7app은 이벤트를 보낼 수 없어요 (이벤트는 장치만, 앱은 명령만).
+- `IO7.md`에 없는 기능이 필요하면, AI가 io7 원문을 확인하고 `IO7.md`에 먼저 추가한 뒤 짜게 해요.
+- 펌웨어 담당과 io7app 담당은 **같은 장치 ID·필드 이름**을 써야 동작해요. 정해지면 팀에 공유해요.
 
 **어떤 방법으로 작업하든** PR을 올리면 CI(`web`, `app`, `server`, `python`, `e2e`)가 다시 검사해요. 실패하면 머지할 수 없으니, PR 화면 아래 **Checks**에서 실패한 단계를 확인하고 고쳐요.
 
