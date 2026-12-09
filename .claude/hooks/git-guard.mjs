@@ -6,6 +6,7 @@
 //   3) .env를 add 하거나, .env가 스테이징된 상태에서 commit
 //   4) main(master) 브랜치에서 commit
 //   5) main으로 push, 강제 push(--force, -f, --force-with-lease)
+// ※ 실수 방지용이다. 명령을 일부러 꼬아 쓰면(변수, 인코딩 등) 통과할 수 있어 완벽한 차단은 아니다.
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
@@ -22,9 +23,12 @@ const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
 
 // Codex의 파일 수정(apply_patch): 패치에 적힌 파일 경로를 보고 보호 경로면 막음
 //   (Claude Code는 같은 보호를 .claude/settings.json의 deny 규칙으로 처리)
+// Windows 경로(server\.env)도 같은 규칙으로 보도록 \ → /
+const norm = (s) => s.replace(/\\/g, '/');
+
 if (input.tool_name === 'apply_patch') {
   const files = [...command.matchAll(/^\*\*\* (?:Add|Update|Delete) File: (.+)$|^\*\*\* Move to: (.+)$/gm)]
-    .map((m) => (m[1] || m[2]).trim());
+    .map((m) => norm((m[1] || m[2]).trim()));
   const blocked = files.filter((f) => /(^|\/)\.env$/.test(f) || /(^|\/)(docs|graphify-out)\//.test(f));
   if (blocked.length) {
     process.stderr.write(`[가드] 수정할 수 없는 파일이에요: ${blocked.join(', ')}\n  .env(API 키), docs/(디자인 기준 이미지), graphify-out/(코드 지도)은 AI가 수정하지 않아요.\n`);
@@ -49,24 +53,35 @@ function stagedFiles() {
 // '.env' 파일 자체인지 (.env.example 같은 파일은 허용)
 const isEnvPath = (s) => /(^|\/)\.env$/.test(s.replace(/^["']|["']$/g, ''));
 
+// powershell/pwsh -Command "...", cmd /c "..."로 감싼 명령은 안쪽도 꺼내서 같이 검사
+const WRAPPED = /\b(?:powershell|pwsh)(?:\.exe)?\b[^\n]*?\s-(?:c|command)\s+(?:"([^"]*)"|'([^']*)'|(.+))|\bcmd(?:\.exe)?\s+\/[ck]\s+(?:"([^"]*)"|(.+))/gi;
+const unwrap = (cmd) => [cmd, ...[...cmd.matchAll(WRAPPED)].flatMap((m) => unwrap(m.slice(1).find((x) => x !== undefined)))];
+
+// 첫 단어 정리: PowerShell 호출 연산자 &, 경로, .cmd/.exe/.bat/.ps1 확장자를 뗀다 (npm.cmd → npm)
+const normHead = (s) => s.replace(/^&\s*/, '').replace(/^(?:"([^"]*)"|'([^']*)'|(\S+))/, (_, a, b, c) =>
+  norm(a ?? b ?? c).split('/').pop().replace(/\.(cmd|exe|bat|ps1)$/i, '').toLowerCase());
+
 // 명령을 &&, ||, ;, |, 줄바꿈 기준으로 나눠서 하나씩 검사
-const segments = command.split(/&&|\|\||;|\||\n/).map((s) => s.trim()).filter(Boolean);
+const segments = unwrap(command).flatMap((c) => c.split(/&&|\|\||;|\||\n/)).map((s) => s.trim()).filter(Boolean);
 const problems = [];
 
-for (const raw of segments) {
+for (const original of segments) {
+  const raw = normHead(original);
   // 따옴표 안(커밋 메시지 등)은 검사에서 제외: git commit -m "fix -a 옵션" 같은 오탐 방지
   const seg = raw.replace(/"[^"]*"|'[^']*'/g, '""');
-  const words = seg.split(/\s+/);
 
   // 1) .env를 Bash로 다루는 명령 (git 명령 여부와 상관없이)
-  if (words.some(isEnvPath)) {
-    problems.push(`'.env' 파일을 다루는 명령은 실행할 수 없어요: ${raw}\n  .env에는 API 키가 있어요. 변수 형식은 server/.env.example을 보세요.`);
+  //    따옴표를 지우기 전 원래 명령으로 검사 (cat "server/.env" 차단).
+  //    단 git commit은 메시지에 '.env'가 들어갈 수 있어 따옴표를 지운 버전으로 검사
+  const envWords = (/^git\s+(?:-C\s+\S+\s+)?commit\b/.test(seg) ? seg : raw).split(/\s+/).map(norm);
+  if (envWords.some(isEnvPath)) {
+    problems.push(`'.env' 파일을 다루는 명령은 실행할 수 없어요: ${original}\n  .env에는 API 키가 있어요. 변수 형식은 server/.env.example을 보세요.`);
     continue;
   }
 
   // 2) npm audit fix: 의존성을 마음대로 올려서 빌드가 깨질 수 있음 (Claude는 settings.json에서도 막음)
   if (/^npm\s+audit\s+fix\b/.test(seg)) {
-    problems.push(`'npm audit fix'는 실행할 수 없어요: ${raw}\n  의존성 버전이 한꺼번에 바뀌어 빌드가 깨질 수 있어요. 필요하면 팀에 먼저 말해요.`);
+    problems.push(`'npm audit fix'는 실행할 수 없어요: ${original}\n  의존성 버전이 한꺼번에 바뀌어 빌드가 깨질 수 있어요. 필요하면 팀에 먼저 말해요.`);
     continue;
   }
 
@@ -74,7 +89,7 @@ for (const raw of segments) {
   //    Claude Code hook에는 CLAUDE_PROJECT_DIR가 있고, Codex에는 없음
   const isInstall = /^(npm\s+(install|i|add|uninstall)\b|npx\s+expo\s+install\b|pip3?\s+install\b|python3?\s+-m\s+pip\s+install\b)/.test(seg);
   if (isInstall && !process.env.CLAUDE_PROJECT_DIR) {
-    problems.push(`패키지 설치·삭제는 AI가 실행하지 않아요: ${raw}\n  필요한 이유를 설명하고, 사람이 확인한 뒤 직접 실행해요.`);
+    problems.push(`패키지 설치·삭제는 AI가 실행하지 않아요: ${original}\n  필요한 이유를 설명하고, 사람이 확인한 뒤 직접 실행해요.`);
     continue;
   }
 
@@ -86,7 +101,7 @@ for (const raw of segments) {
 
   // git clean: 추적하지 않는 파일(.env, 데이터셋 등)을 지워 버림
   if (sub === 'clean') {
-    problems.push(`'git clean'은 실행할 수 없어요: ${raw}\n  깃에 없는 파일(.env, 데이터셋 등)이 지워져요.`);
+    problems.push(`'git clean'은 실행할 수 없어요: ${original}\n  깃에 없는 파일(.env, 데이터셋 등)이 지워져요.`);
     continue;
   }
 

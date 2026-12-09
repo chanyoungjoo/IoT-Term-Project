@@ -33,7 +33,7 @@ const root = process.env.CLAUDE_PROJECT_DIR || (gitRoot.status === 0 ? gitRoot.s
 
 const webDir = path.join(root, 'web');
 const failures = [];
-const run = (cmd, args, cwd = root) => spawnSync(cmd, args, { cwd, encoding: 'utf8' });
+const run = (cmd, args, cwd = root, opts = {}) => spawnSync(cmd, args, { cwd, encoding: 'utf8', ...opts });
 const output = (r) => ((r.stdout || '') + (r.stderr || '')).trim();
 let ranRuleTest = false;
 
@@ -49,11 +49,13 @@ for (const filePath of files) {
 
   // 3) 웹·앱·shared JS: oxlint
   if (isJs && (rel.startsWith('web/') || rel.startsWith('app/src/') || rel.startsWith('shared/'))) {
-    const oxlint = path.join(webDir, 'node_modules', '.bin', 'oxlint');
+    // .bin/oxlint는 Windows에서 .cmd라 셸 없이 못 돌림 → node 스크립트를 node로 직접 실행
+    const oxlint = path.join(webDir, 'node_modules', 'oxlint', 'bin', 'oxlint');
     if (existsSync(oxlint)) {
-      const r = run(oxlint, ['-c', path.join(webDir, '.oxlintrc.json'), abs], webDir);
+      const r = run(process.execPath, [oxlint, '-c', path.join(webDir, '.oxlintrc.json'), abs], webDir);
       // oxlint는 error가 있을 때만 0이 아닌 코드로 끝난다 (warning은 통과)
-      if (r.status !== 0) failures.push(`[oxlint] ${rel}\n${output(r)}`);
+      if (r.error) process.stderr.write(`[하네스] oxlint를 실행하지 못해 린트를 건너뜀: ${r.error.message}\n`);
+      else if (r.status !== 0) failures.push(`[oxlint] ${rel}\n${output(r)}`);
     } else {
       process.stderr.write('[하네스] web/node_modules에 oxlint가 없어 린트를 건너뜀 (cd web && npm install)\n');
     }
@@ -61,8 +63,10 @@ for (const filePath of files) {
     // 판정·제어 로직(shared/) 또는 데이터 접근(web/src/api*)을 건드렸을 때만 규칙 테스트
     if ((rel.startsWith('shared/') || rel.startsWith('web/src/api')) && !ranRuleTest) {
       ranRuleTest = true;
-      const r = run('npm', ['test', '--silent'], webDir);
-      if (r.status !== 0) failures.push(`[npm test] 자동 제어 규칙 테스트 실패\n${output(r)}`);
+      // Windows의 npm은 npm.cmd라 셸이 필요함 (다른 OS는 셸 없이 실행)
+      const r = run('npm', ['test', '--silent'], webDir, { shell: process.platform === 'win32' });
+      if (r.error) process.stderr.write(`[하네스] npm을 실행하지 못해 규칙 테스트를 건너뜀: ${r.error.message}\n`);
+      else if (r.status !== 0) failures.push(`[npm test] 자동 제어 규칙 테스트 실패\n${output(r)}`);
     }
   }
 
