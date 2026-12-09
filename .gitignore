@@ -26,3 +26,10 @@ sensor_log_*.csv
 # E2E 결과물 (실패 스크린샷·리포트)
 e2e/report/
 e2e/test-results/
+
+# io7 비밀값 (토큰·Wi-Fi·인증서 키) — 예시 파일(*.example)만 커밋
+**/device.cfg
+**/wifi.cfg
+*.key
+# io7app Docker가 설치하는 추가 패키지 폴더
+.local/

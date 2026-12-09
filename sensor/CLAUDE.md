@@ -20,6 +20,12 @@
 - 사람이 읽는 안내 문구는 영어로 쓴다 (MicroPico 터미널에서 한글이 깨짐). 데이터 줄은 숫자·영어만.
 - `dashboard.html`은 외부 라이브러리 없이 한 파일로 유지한다 (Chrome Web Serial).
 
+## io7 장치 펌웨어 (IO7FuPython)
+
+센서값을 MQTT로 보내는 펌웨어는 IO7FuPython으로 만들고, 루트 `IO7.md` 2장의 패턴을 참고한다
+(`main.py`에는 `import device`만, 이벤트는 `{'d': ...}`로 감싸기, 실제 핀 상태 보고).
+`device.cfg`·`wifi.cfg`에는 토큰·Wi-Fi 비밀번호가 들어 있으므로 커밋하지 않는다.
+
 ## 검증
 
 ```bash
