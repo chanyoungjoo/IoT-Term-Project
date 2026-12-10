@@ -27,8 +27,8 @@ jobs:
           ADD: ${{ github.event.pull_request.additions }}
           DEL: ${{ github.event.pull_request.deletions }}
         run: |
-          # 머지면 [머지], 새 PR이면 [PR]
-          if [ "$MERGED" = "true" ]; then TAG="[머지]"; else TAG="[PR]"; fi
+          # 머지면 ✅ [Merge], 새 PR이면 🔔 [PR]
+          if [ "$MERGED" = "true" ]; then TAG="✅ [Merge]"; else TAG="🔔 [PR]"; fi
 
           # 본문 정리 (윈도우 줄바꿈 제거)
           B=$(printf '%s' "$BODY" | tr -d '\r')
