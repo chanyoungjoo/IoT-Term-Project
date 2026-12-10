@@ -33,6 +33,7 @@ export function getRoomView(roomId, demo, windowOpen) {
     window,
     // 반자동: 추천만 하고 실행은 사람이 버튼으로
     windowRec: window.online ? recommendWindow({ sensor, outdoor: outState, windowOpen: open }) : null,
+    outdoor: { weather: d.outdoor.weather }, // 라이브 view와 같은 자리 (홈 히어로 날씨 한 줄)
     isDemo: usePreset,
   };
 }

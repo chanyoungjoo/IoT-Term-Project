@@ -2,6 +2,7 @@
 // app/src/api.js의 getRoomView()와 같은 방식 (그 파일은 확장자 없는 import라 Node에서 직접 못 불러옴)
 import * as d from '../../shared/dummyData.js'
 import { judgeRoom, decide, pickOutdoorPm, outdoorStatus, recommendWindow, THRESHOLDS } from '../../shared/rules.js'
+import { weatherText } from '../../shared/live.js'
 
 export const { appHomeStates, currentTeacher, SPEEDS } = d
 
@@ -29,7 +30,7 @@ export function homeExpected(demo, roomId = currentTeacher.defaultRoomId) {
     title: decision.title,
     status: judgeRoom(sensor).label,
     co2Label: `실내 CO₂ ${fmt(sensor.co2)}, ${co2Warn ? '환기 필요' : '양호'}`,
-    outLabel: `실외 PM2.5 ${outPm ?? '-'}, ${outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'}`,
+    outLabel: `실외 PM2.5 ${outPm ?? '-'}, ${outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'}, ${weatherText(d.outdoor.weather).replace('기온 ', '')}`, // 히어로 카드 아래 날씨 한 줄
     inBar: `교실 안 PM2.5 ${sensor.pm25}`,
     outBar: `바깥 PM2.5 ${outPm ?? '알 수 없음'}`,
     windowState: open ? '열려 있어요' : '닫혀 있어요',

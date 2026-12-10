@@ -1,7 +1,7 @@
 // 실행: node src/live.test.js — 라이브 모드 약속(응답 형태, 더미와 같은 형태, 더미로 채우지 않기) 확인
 import assert from 'node:assert/strict'
 import * as d from '../../shared/dummyData.js'
-import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore } from '../../shared/live.js'
+import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore, rainText, weatherText, apiPmText, kstTime } from '../../shared/live.js'
 import { getSnapshot } from './api.js'
 
 // 1) 더미로 만든 견본이 라이브 응답 형태를 통과한다 = 더미와 라이브의 형태가 같다
@@ -26,6 +26,42 @@ assert.equal(v.outState, snap.outState)
 assert.equal(v.decision.purifier === 'on', snap.purifiers.find((p) => p.roomId === '2-2').power)
 assert.deepEqual(v.windowRec, snap.windows.find((w) => w.roomId === '2-2').rec)
 assert.equal(v.decision.rule, 2) // 2-2: CO₂ 1,180 + 실외 양호 → 환기 필요
+
+// 3-1) 실외 날씨(weather)도 더미와 같은 형태로 내려간다
+assert.deepEqual(keys(sample.outdoor.weather), ['humidity', 'observedAt', 'rain1h', 'rainType', 'temperature', 'windDir', 'windSpeed'])
+assert.deepEqual(keys(sample.outdoor.api), keys(d.outdoor.api))
+
+// 3-2) MQTT 연결 전: 실내 센서·팬·창문·실외 센서가 null이어도 받는다. 판정은 null (추측하지 않음)
+const noIndoor = {
+  room: { ...sample.room, sensor: null },
+  outdoor: { sensor: null, api: { ...sample.outdoor.api, pm25: 40 }, weather: sample.outdoor.weather },
+  purifier: null,
+  window: null,
+}
+assert.ok(isLivePayload(noIndoor), '미연결(null) 장치가 있어도 응답을 받아야 해요')
+assert.equal(isLivePayload({ ...noIndoor, purifier: { power: 'on' } }), false) // 값이 있으면 타입 검사는 그대로
+assert.equal(isLivePayload({ ...noIndoor, window: undefined }), false) // 빠진 것과 null(미연결)은 다르다
+const nv = liveView(noIndoor)
+assert.equal(nv.sensor, null)
+assert.equal(nv.judge, null)
+assert.equal(nv.decision, null)
+assert.equal(nv.windowRec, null)
+assert.equal(nv.outPm, 40) // 실외는 공공 API 값으로 판정
+assert.equal(nv.outSource, 'api')
+assert.equal(nv.outState, 'bad')
+// 실내 센서가 없으면 끊김 판단은 수신 시각 기준
+assert.equal(liveFreshness({ data: noIndoor, lastReceivedAt: Date.now() }).status, 'ok')
+
+// 3-3) 표시용 글자: 강수형태, 날씨 한 줄, 측정 중단 Flag, 한국 시간
+assert.equal(rainText(0), '강수 없음')
+assert.equal(rainText(6), '빗방울눈날림')
+assert.equal(rainText(null), '강수 정보 없음')
+assert.equal(weatherText({ temperature: 3.7, humidity: 92, rainType: 1 }), '기온 3.7°C · 습도 92% · 비')
+assert.equal(weatherText(null), '날씨 정보 없음')
+assert.equal(apiPmText({ pm25: null, pm25Flag: '통신장애', station: '종로구' }), '측정 중단: 통신장애 · 종로구')
+assert.equal(apiPmText({ pm25: 12, pm25Flag: null, station: '종로구' }), '12㎍/㎥ · 종로구')
+assert.equal(kstTime('2026-12-10T06:00:00.000Z'), '오후 3:00') // UTC 06시 = KST 15시
+assert.equal(kstTime(null), null)
 
 // 4) 수신 시각 문구와 끊김 판단
 const now = Date.parse('2026-12-02T10:00:00+09:00')

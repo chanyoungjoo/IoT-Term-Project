@@ -2,10 +2,12 @@
 // - POST /api/chat   : AirChat 대화 → Claude Haiku
 // - GET  /api/health : 상태 확인 (키 설정 여부, 오늘 사용량)
 // - GET  /api/outdoor: 실외 공기·날씨 (공공 API, outdoor.js)
+// - GET  /api/live   : 라이브 모드 값 (live.js, 형태는 shared/live.js)
 // 외부 패키지 없이 Node 기본 http 모듈만 사용한다.
 import http from 'node:http';
 import { chat, MODEL } from './chat.js';
 import { getOutdoor } from './outdoor.js';
+import { getLive } from './live.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DAILY_LIMIT = Number(process.env.DAILY_LIMIT || 300); // 하루 최대 호출 수 (비용 안전장치)
@@ -81,6 +83,10 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && pathname === '/api/outdoor') {
       return sendJson(res, 200, await getOutdoor()); // 공공 API 실패는 outdoor.js 안에서 null·stale로 처리
+    }
+
+    if (req.method === 'GET' && pathname === '/api/live') {
+      return sendJson(res, 200, await getLive());
     }
 
     if (req.method === 'POST' && pathname === '/api/chat') {

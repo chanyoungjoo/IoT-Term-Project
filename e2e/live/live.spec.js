@@ -14,6 +14,21 @@ function payload({ pm25 = 42, co2 = 1234, agoMs = 0 } = {}) {
   return { ...s, room: { ...s.room, name: '미니어처 교실', sensor: { ...s.room.sensor, pm25, co2, measuredAt } } }
 }
 
+// MQTT 연결 전 서버 응답: 실외(공공 API·날씨)만 있고 실내 센서·팬·창문·실외 센서는 null
+function outdoorOnly() {
+  const s = sampleLive('2-2')
+  return {
+    room: { ...s.room, name: '미니어처 교실', sensor: null },
+    outdoor: {
+      sensor: null,
+      api: { ...s.outdoor.api, pm25: null, pm25Flag: '통신장애', station: '종로구', measuredAt: '2026-12-10T06:00:00.000Z' },
+      weather: { ...s.outdoor.weather, temperature: 3.7, humidity: 92, rainType: 1, observedAt: '2026-12-10T06:00:00.000Z' },
+    },
+    purifier: null,
+    window: null,
+  }
+}
+
 // /api/live 응답을 바꿔 끼운다. body가 함수면 요청마다 새로 만든다.
 async function serveLive(page, body) {
   await page.route('**/api/live', (r) => r.fulfill({ json: typeof body === 'function' ? body() : body }))
@@ -72,6 +87,18 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(pm).toContainText('51', { timeout: 12_000 }) // 5초마다 받아 옴
   })
 
+  test('실내 센서 미연결: 실외 값·날씨만 보이고 나머지는 "센서 미연결"', async ({ page }) => {
+    await serveLive(page, outdoorOnly)
+    await webLive(page)
+    await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
+    await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('센서 미연결')
+    await expect(page.getByText('실내 센서 연결을 기다리는 중이에요')).toBeVisible()
+    await expect(page.getByText('측정 중단: 통신장애 · 종로구 (오후 3:00)')).toBeVisible() // UTC 06시 → 한국 시간
+    await expect(page.getByText('기온 3.7°C · 습도 92% · 비 (오후 3:00)')).toBeVisible()
+    await expect(page.locator('.live-rows', { hasText: '공기청정기' })).toContainText('센서 미연결')
+    await expect(page.getByRole('alert')).toHaveCount(0) // 실내 측정 시각이 없어도 수신 시각 기준으로 '끊김' 아님
+  })
+
   test('1분 넘게 새 값이 없으면 끊김을 알린다', async ({ page }) => {
     await serveLive(page, () => payload({ agoMs: 3 * 60_000 }))
     await webLive(page)
@@ -111,6 +138,18 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(v('1,234')).toBeVisible()
     await expect(v('방금 받았어요')).toBeVisible()
     await expect(page.getByText('시연용 상태 전환')).toHaveCount(0)
+  })
+
+  test('실내 센서 미연결: 숫자 대신 "-", 창문 버튼은 비활성화, 날씨 한 줄', async ({ page }) => {
+    await serveLive(page, outdoorOnly)
+    await appLogin(page)
+    const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
+    await expect(v('미니어처 교실')).toBeVisible()
+    await expect(page.getByText('기다리는 중이에요').filter({ visible: true }).first()).toBeVisible()
+    await expect(page.getByText('측정 중단: 통신장애', { exact: false }).filter({ visible: true }).first()).toBeVisible()
+    await expect(page.getByText('3.7°C · 습도 92% · 비', { exact: false }).filter({ visible: true }).first()).toBeVisible()
+    await expect(v('센서 미연결')).toBeVisible()
+    await expect(page.getByRole('button', { name: '창문 열기' })).toBeDisabled()
   })
 
   test('시연 데이터로 돌아오면 탭과 시연 전환이 다시 보인다', async ({ page }) => {

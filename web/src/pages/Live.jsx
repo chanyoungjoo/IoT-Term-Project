@@ -3,6 +3,7 @@
 import { RadioTower, TriangleAlert } from 'lucide-react'
 import { THRESHOLDS } from '../../../shared/rules.js'
 import { useLive } from '../api.js'
+import { apiPmText, kstTime, weatherText } from '../../../shared/live.js'
 import { Card, Stat, StatusBadge } from '../ui.jsx'
 
 const fmt = (n) => n.toLocaleString('ko-KR')
@@ -32,8 +33,11 @@ export default function Live() {
   }
 
   const { room, sensor, outdoor, purifier, window: win } = v
-  const pmBad = sensor.pm25 >= THRESHOLDS.indoorPm25Bad
-  const co2High = sensor.co2 >= THRESHOLDS.co2High
+  // 실내 센서 미연결(null)이면 숫자 대신 '-'와 '센서 미연결'
+  const pmBad = sensor && sensor.pm25 >= THRESHOLDS.indoorPm25Bad
+  const co2High = sensor && sensor.co2 >= THRESHOLDS.co2High
+  const NO = '센서 미연결'
+  const at = (iso) => (kstTime(iso) ? ` (${kstTime(iso)})` : '')
 
   return (
     <>
@@ -48,33 +52,34 @@ export default function Live() {
       )}
 
       <div className="stats-row stats-4">
-        <Stat label="실내 PM2.5" value={sensor.pm25} unit="㎍/㎥" tone={pmBad ? 'bad' : undefined}
-          sub={`기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만`} />
-        <Stat label="실내 CO₂" value={fmt(sensor.co2)} unit="ppm" tone={co2High ? 'warn' : undefined}
-          sub={`기준 ${fmt(THRESHOLDS.co2High)}ppm 미만`} />
-        <Stat label="온도" value={sensor.temperature.toFixed(1)} unit="°C" sub={`적정 ${THRESHOLDS.comfortTemp.join('~')}°C`} />
-        <Stat label="습도" value={sensor.humidity} unit="%" sub={`적정 ${THRESHOLDS.comfortHumidity.join('~')}%`} />
+        <Stat label="실내 PM2.5" value={sensor ? sensor.pm25 : '-'} unit={sensor && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
+          sub={sensor ? `기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만` : NO} />
+        <Stat label="실내 CO₂" value={sensor ? fmt(sensor.co2) : '-'} unit={sensor && 'ppm'} tone={co2High ? 'warn' : undefined}
+          sub={sensor ? `기준 ${fmt(THRESHOLDS.co2High)}ppm 미만` : NO} />
+        <Stat label="온도" value={sensor ? sensor.temperature.toFixed(1) : '-'} unit={sensor && '°C'} sub={sensor ? `적정 ${THRESHOLDS.comfortTemp.join('~')}°C` : NO} />
+        <Stat label="습도" value={sensor ? sensor.humidity : '-'} unit={sensor && '%'} sub={sensor ? `적정 ${THRESHOLDS.comfortHumidity.join('~')}%` : NO} />
       </div>
 
       <div className="live-grid">
-        <Card title="지금 판단" extra={<StatusBadge level={v.judge.level}>{v.judge.label}</StatusBadge>}>
-          <p style={{ whiteSpace: 'pre-line', fontWeight: 700, fontSize: 18, margin: '0 0 6px' }}>{v.decision.title}</p>
-          <p className="muted" style={{ margin: 0 }}>{v.decision.message}</p>
+        <Card title="지금 판단" extra={v.judge && <StatusBadge level={v.judge.level}>{v.judge.label}</StatusBadge>}>
+          <p style={{ whiteSpace: 'pre-line', fontWeight: 700, fontSize: 18, margin: '0 0 6px' }}>{v.decision ? v.decision.title : '실내 센서 연결을 기다리는 중이에요'}</p>
+          <p className="muted" style={{ margin: 0 }}>{v.decision ? v.decision.message : '실내 센서가 연결되면 공기 상태를 판단해 알려 드려요.'}</p>
         </Card>
 
         <Card title="실외 공기">
           <dl className="live-rows">
             <div><dt>판단에 쓴 값</dt><dd>{v.outPm ?? '-'}㎍/㎥ · {OUT_LABEL[v.outState]}</dd></div>
             <div><dt>출처</dt><dd>{SOURCE_LABEL[v.outSource]}</dd></div>
-            <div><dt>실외 센서</dt><dd>{outdoor.sensor ? `${outdoor.sensor.pm25 ?? '-'}㎍/㎥${outdoor.sensor.online ? '' : ' (연결 끊김)'}` : '없음'}</dd></div>
-            <div><dt>공공 API (참고)</dt><dd>{outdoor.api ? `${outdoor.api.pm25}㎍/㎥ · ${outdoor.api.station}` : '없음'}</dd></div>
+            <div><dt>실외 센서</dt><dd>{outdoor.sensor ? `${outdoor.sensor.pm25 ?? '-'}㎍/㎥${outdoor.sensor.online ? '' : ' (연결 끊김)'}` : NO}</dd></div>
+            <div><dt>공공 API (참고)</dt><dd>{apiPmText(outdoor.api)}{outdoor.api ? at(outdoor.api.measuredAt) : ''}</dd></div>
+            <div><dt>날씨</dt><dd>{weatherText(outdoor.weather)}{outdoor.weather ? at(outdoor.weather.observedAt) : ''}</dd></div>
           </dl>
         </Card>
 
         <Card title="장치 상태">
           <dl className="live-rows">
-            <div><dt>공기청정기</dt><dd>{purifier.online ? `${purifier.power ? '켜짐' : '꺼짐'} · ${purifier.mode === 'auto' ? '자동' : '수동'}` : '연결 끊김'}</dd></div>
-            <div><dt>창문</dt><dd>{win.online ? (win.open ? '열림' : '닫힘') : '연결 끊김'}</dd></div>
+            <div><dt>공기청정기</dt><dd>{!purifier ? NO : purifier.online ? `${purifier.power ? '켜짐' : '꺼짐'} · ${purifier.mode === 'auto' ? '자동' : '수동'}` : '연결 끊김'}</dd></div>
+            <div><dt>창문</dt><dd>{!win ? NO : win.online ? (win.open ? '열림' : '닫힘') : '연결 끊김'}</dd></div>
             <div><dt>창문 추천</dt><dd>{v.windowRec ? v.windowRec.title : '없음'}</dd></div>
           </dl>
           <p className="muted" style={{ margin: '12px 0 0' }}>원격 제어는 엣지 서버 명령(cmd) 연결 후에 열려요.</p>
