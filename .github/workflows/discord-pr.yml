@@ -1,0 +1,75 @@
+# PR이 열리거나 머지되면 디스코드에 요약 카드로 알림
+# 요약은 PR 템플릿(.github/pull_request_template.md)의 섹션에서 꺼낸다
+
+name: Discord PR 알림
+
+on:
+  pull_request:
+    types: [opened, reopened, closed]
+
+jobs:
+  notify:
+    # closed 중에서는 머지된 경우만 알림
+    if: github.event.action != 'closed' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: 디스코드로 보내기
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          # PR 정보는 환경 변수로 넘김 (명령어에 직접 끼워 넣지 않아서 안전)
+          TITLE: ${{ github.event.pull_request.title }}
+          URL: ${{ github.event.pull_request.html_url }}
+          BODY: ${{ github.event.pull_request.body }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          MERGED: ${{ github.event.pull_request.merged }}
+          FILES: ${{ github.event.pull_request.changed_files }}
+          ADD: ${{ github.event.pull_request.additions }}
+          DEL: ${{ github.event.pull_request.deletions }}
+        run: |
+          # 상태와 카드 색 (파랑: 새 PR, 초록: 머지)
+          if [ "$MERGED" = "true" ]; then STATE="✅ 머지됨"; COLOR=3066993; else STATE="🔔 새 PR"; COLOR=3447003; fi
+
+          # 본문 정리 (윈도우 줄바꿈 제거)
+          B=$(printf '%s' "$BODY" | tr -d '\r')
+
+          # 섹션 하나 꺼내기: '## 제목' 다음 줄부터 다음 '## ' 전까지
+          section() { printf '%s\n' "$B" | awk -v h="## $1" 'index($0,h)==1{f=1;next} /^## /{f=0} f'; }
+
+          # ※ grep은 찾는 게 없으면 실패(1)로 끝나서 Actions가 멈춤 → '|| true'로 막음
+
+          # 1) 요약: '무엇을 바꿨나요' 섹션 (주석·빈 줄 제외)
+          SUMMARY=$(section "무엇을 바꿨나요" | grep -v '^[[:space:]]*<!--' | sed '/^[[:space:]]*$/d' || true)
+          [ -z "$SUMMARY" ] && SUMMARY="(설명 없음)"
+
+          # 2) 바꾼 폴더: 체크한 항목만, `web/` 같은 폴더 이름으로 줄임
+          FOLDERS=$(section "바꾼 폴더" | grep -i '^- \[x\]' \
+            | sed -E 's/^- \[[xX]\] //; s/^`([^`]*)`.*/\1/; s/ \(.*$//' \
+            | paste -sd ' ' - || true)
+          [ -z "$FOLDERS" ] && FOLDERS="-"
+
+          # 3) 확인 항목: 체크한 개수 / 전체 개수
+          CHECK=$(section "어떻게 확인했나요")
+          DONE=$(printf '%s\n' "$CHECK" | grep -ci '^- \[x\]' || true)
+          TOTAL=$(printf '%s\n' "$CHECK" | grep -c '^- \[[ xX]\]' || true)
+
+          # 디스코드 임베드(카드) 만들어서 보내기
+          jq -n \
+            --arg title "$STATE · $TITLE" --arg url "$URL" --arg desc "$SUMMARY" \
+            --arg author "$AUTHOR" --arg branch "$BRANCH" --arg folders "$FOLDERS" \
+            --arg stat "$FILES개 파일 · +$ADD / -$DEL" --arg check "$DONE/$TOTAL" \
+            --argjson color "$COLOR" \
+            '{embeds: [{
+               title: ($title | .[:250]),
+               url: $url,
+               description: ($desc | .[:1500]),
+               color: $color,
+               fields: [
+                 {name: "작성자",    value: $author,  inline: true},
+                 {name: "브랜치",    value: $branch,  inline: true},
+                 {name: "변경",      value: $stat,    inline: true},
+                 {name: "바꾼 폴더", value: $folders, inline: true},
+                 {name: "확인",      value: $check,   inline: true}
+               ]
+             }]}' \
+          | curl -sS --fail -H "Content-Type: application/json" -d @- "$WEBHOOK"
