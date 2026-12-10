@@ -5,6 +5,7 @@ Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk`. 외부 패키지를 늘리�
 ## 규칙
 
 - **`.env`는 읽거나 수정하지 않는다.** 필요한 변수는 `.env.example`에 이름과 설명만 추가한다.
+- `GET /api/outdoor`: 에어코리아·기상청 공공 API를 `src/outdoor.js`에서 받아 메모리 캐시. `api` 항목은 `shared/live.js`의 `outdoor.api` 형식과 맞춘다. 검사: `node --test src/outdoor.test.js`
 - 엔드포인트: `GET /api/health`, `POST /api/chat`. 응답 모양(`{ text, proposal, lookedUpLog, usage, model }`)을 바꾸면 앱의 `app/src/airchat.js`(`fromServer`)도 같이 맞춘다.
 - 도구는 `propose_schedule`, `propose_rule`(제안만), `get_event_log`(조회). **장치를 직접 제어하는 도구는 만들지 않는다.**
 - 공기 등급(좋음·나쁨)은 LLM이 아니라 코드가 판단해 프롬프트에 넣는다. 기준값은 `shared/rules.js`의 `THRESHOLDS`를 쓴다.
