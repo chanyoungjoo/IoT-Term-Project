@@ -6,7 +6,7 @@
 
 ```
 [작업 중 · Claude Code / Codex]                      [PR · GitHub]                 [머지]
-① 지침 → ② 권한 → ③ 수정 후 검사 → ④ git 가드 → ⑤ /self-review → ⑥ CI (필수 통과) → ⑧ 찬영 승인 → main → 라즈베리파이
+① 지침 → ② 권한 → ③ 수정 후 검사 → ④ git 가드 → ⑤ /self-review → ⑥ CI (필수 통과) → ⑧ 찬영 승인 → main → EC2
                                                                   ⑦ PR 템플릿
 ```
 

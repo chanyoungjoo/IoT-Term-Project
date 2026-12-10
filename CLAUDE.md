@@ -2,11 +2,15 @@
 
 학교 교실의 공기질(PM2.5, CO₂, 온습도)과 실외 미세먼지를 함께 보고,
 공기청정기를 자동으로 제어하고, 창문 열기·닫기를 추천해 사람이 원탭으로 실행하게 하는 IoT 시스템이다.
-웹·앱은 아직 `shared/dummyData.js`의 더미 데이터를 쓰는 **프로토타입**이고, 센서 펌웨어·AirChat 서버·실외 PM2.5 예측은 따로 진행 중이다.
-텀프로젝트 실제 구현은 **미니어처 교실 1개**(실내·실외 공간 분리)에 연결한다. IoT 플랫폼은 **io7**을 쓴다: 라즈베리파이 = io7 엣지(로컬 브로커·게이트웨이, io7app으로 판단·자동 제어), EC2 = io7 클라우드(장치 등록·기록·대시보드).
+웹·앱은 더미 데이터(`shared/dummyData.js`)와 라이브 데이터(API 서버의 `/api/live`)를 전환해서 쓴다 (아래 "데이터 모드"). 센서 펌웨어·io7app·실외 PM2.5 예측은 따로 진행 중이다.
+텀프로젝트 실제 구현은 **미니어처 교실 1개**(실내·실외 공간 분리)에 연결한다. IoT 플랫폼은 **io7**을 쓴다.
+
+- **학교 라즈베리파이 = io7 엣지:** 장치(ESP32)가 붙는 로컬 브로커, EC2로 올려 주는 게이트웨이, io7app 자동 제어. 인터넷이 끊겨도 자동 제어는 여기서 계속 돈다. 웹·앱은 올리지 않는다.
+- **EC2 = io7 클라우드 + 웹·앱·API 서버:** io7 클라우드 브로커(장치 등록·기록), nginx(관리자 웹·앱 웹 빌드, HTTPS), AirClass API 서버(`/api/*`). 공개 주소는 No-IP 도메인.
+- 장치 ID·토픽·필드 이름과 서버 매핑은 **`MQTT.md`**를 따른다.
 
 이 파일은 **팀 전체 공통 규칙**이다. 폴더별 세부 규칙은 각 폴더의 `CLAUDE.md`에 있다 (`web/`, `app/`, `server/`, `pm_predict/`, `sensor/`).
-하네스 전체 설명은 `HARNESS.md`에, io7 코드 패러다임(펌웨어·io7app)은 `IO7.md`에 있다.
+하네스 전체 설명은 `HARNESS.md`에, io7 코드 패러다임(펌웨어·io7app)은 `IO7.md`에, MQTT 장치·토픽·메시지 약속은 `MQTT.md`에 있다.
 
 ## 폴더 구조
 
@@ -14,17 +18,18 @@
 airclass/
 ├── CLAUDE.md · AGENTS.md · HARNESS.md   # AI 작업 지침과 하네스 설명
 ├── IO7.md          # io7 코드 패러다임 참고용 (메시지 약속, IO7FuPython·io7app 패턴, 원문 링크)
+├── MQTT.md         # MQTT 장치·토픽·필드 약속, 서버 매핑 (펌웨어·io7app·서버 공통)
 ├── .claude/        # Claude Code 하네스: 권한, 자동 검사 hook, /verify · /self-review 명령
 ├── .github/        # CI(ci.yml), PR 템플릿, CODEOWNERS
 ├── docs/           # 디자인 기준 이미지 (수정 금지)
 ├── shared/         # 웹·앱 공용: dummyData.js(더미 데이터), rules.js(판정·자동 제어·창문 추천)
 ├── web/            # 관리자 웹 (React + Vite)
 ├── app/            # 사용자 앱 (Expo / React Native, expo-router) + AirChat 화면
-├── server/         # AirChat API 서버 (Node http + @anthropic-ai/sdk)
+├── server/         # AirClass API 서버 (Node http): AirChat, 공공 API(실외), 라이브 데이터
 ├── e2e/            # E2E 테스트 (Playwright): 관리자 웹 + 사용자 앱(웹 빌드). 루트 package.json으로 실행
 ├── pm_predict/     # 실외 PM2.5 3시간 예측 (Python, pandas · scikit-learn)
 ├── sensor/         # 센서 펌웨어 (ESP32 MicroPython: PMS7003 · SCD41) + 테스트 대시보드
-└── deploy/         # 라즈베리파이 배포 (Dockerfile, nginx.conf)
+└── deploy/         # EC2 배포 (Dockerfile, nginx 설정: HTTP·HTTPS)
 ```
 
 - 데이터와 판정 로직은 **반드시 `shared/`에서 import** 한다. 웹·앱에 숫자(35, 1000 등)나 규칙을 하드코딩하지 않는다.
@@ -40,14 +45,14 @@ airclass/
 
 | | 더미 모드 (기본값) | 라이브 모드 |
 |---|---|---|
-| 쓰는 곳 | E2E·CI, 센서 없이 화면 개발, 발표용 확장 화면 | 라즈베리파이 배포, 미니어처 시연·하드웨어 테스트 |
-| 데이터 | `shared/dummyData.js` + 시나리오 | 엣지 서버(`/api/…`)의 실제 센서값만 |
+| 쓰는 곳 | E2E·CI, 센서 없이 화면 개발, 발표용 확장 화면 | EC2 배포, 미니어처 시연·하드웨어 테스트 |
+| 데이터 | `shared/dummyData.js` + 시나리오 | API 서버(`/api/…`)의 실제 값만 (공공 API + MQTT 장치) |
 | 교실 | 여러 교실 | 실제 연결 교실 1개만 |
 
 - **화면의 전환 버튼**으로 바꾼다: 관리자 웹은 왼쪽 메뉴 아래 '데이터', 사용자 앱은 '설정' 탭의 '데이터' (`시연 데이터` = 더미, `실제 센서` = 라이브). 브라우저는 마지막 선택을 기억한다.
-- 처음 값은 환경변수로 정한다 (웹 `VITE_DATA_MODE`, 앱 `EXPO_PUBLIC_DATA_MODE`, 값 `dummy` | `live`). 값이 없으면 **더미 모드**다. 라즈베리파이 배포처럼 실제 센서가 기본이어야 하면 `live`로 빌드한다.
+- 처음 값은 환경변수로 정한다 (웹 `VITE_DATA_MODE`, 앱 `EXPO_PUBLIC_DATA_MODE`, 값 `dummy` | `live`). 값이 없으면 **더미 모드**다. EC2 배포처럼 실제 센서가 기본이어야 하면 `live`로 빌드한다.
 - 화면 코드는 환경변수를 직접 읽지 않는다. `api.js`가 내보내는 `useDataMode()`, `setDataMode()`, `useLive()`로만 분기한다.
-- 라이브 데이터는 엣지 서버의 `GET /api/live`에서 5초마다 받아 온다. 응답 형태(약속)와 판정·수신 시각 계산은 `shared/live.js` 한 곳에 있다.
+- 라이브 데이터는 API 서버(EC2)의 `GET /api/live`에서 5초마다 받아 온다. 장치 값이 어떤 필드로 들어오는지는 `MQTT.md` 7번 매핑을 따른다. 응답 형태(약속)와 판정·수신 시각 계산은 `shared/live.js` 한 곳에 있다.
 - 지금 라이브 모드에서 열린 화면: 웹 '실시간 교실' 1개, 앱 '홈'·'설정'. 제어·AirChat·기록·알림 등은 실제 데이터(명령·DB)를 연결할 때 하나씩 연다. 열기 전까지는 라이브 모드에서 숨긴다.
 - **라이브 모드에서는 절대 더미 값으로 대체하지 않는다.** 값이 없거나 끊기면 "데이터 없음 · 마지막 수신 n분 전"처럼 표시한다.
 - 라이브 모드에서는 더미 교실, 시나리오 전환(웹), 시연 프리셋(앱 홈)을 숨기고, `LIVE` 배지를 보여 준다. 1분 넘게 새 값이 없으면 마지막 값과 함께 "끊김" 안내를 띄운다.
@@ -78,10 +83,10 @@ airclass/
 |---|---|
 | 관리자 웹 | React + Vite, react-router-dom, recharts, lucide-react, JavaScript (TypeScript 아님) |
 | 사용자 앱 | Expo SDK 58 (React Native), expo-router, react-native-svg, lucide-react-native, JavaScript |
-| AirChat 서버 | Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk` (Claude Haiku) |
+| API 서버 | Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk` (AirChat, Claude Haiku), 공공 API(에어코리아·기상청) |
 | 실외 PM2.5 예측 | Python, pandas, scikit-learn, statsmodels, matplotlib |
 | 센서 펌웨어 | ESP32 + MicroPython (PMS7003: UART, SCD41: I2C), io7 장치 라이브러리 IO7FuPython |
-| IoT 플랫폼 | io7 클라우드(EC2) · io7 엣지(라즈베리파이) · io7app(Python 3.10+, 판단 로직) — 참고는 `IO7.md` |
+| IoT 플랫폼 | io7 클라우드(EC2) · io7 엣지(학교 라즈베리파이) · io7app(Python 3.10+, 판단 로직) — 패턴은 `IO7.md`, 토픽은 `MQTT.md` |
 
 - 위에 없는 라이브러리를 추가하려면 먼저 물어본다.
 - UI 문구는 전부 **한국어**. 사용자에게 보이는 문장은 "~해요" 체.
@@ -141,15 +146,19 @@ airclass/
 | 웹 | `cd web && npm install && npm run dev` |
 | 앱 | `cd app && npm install && npx expo start` |
 | 앱 웹 빌드 | `cd app && npm run build:web` → `app/dist/` (기준 경로 `/app`) |
-| AirChat 서버 | `cd server && npm install && npm run dev` (`server/.env` 필요) |
+| API 서버 | `cd server && npm install && npm run dev` (`server/.env` 필요) |
 | 예측 | `cd pm_predict && pip install -r requirements.txt && python linear_model.py` |
 | 센서 대시보드 | `cd sensor && python3 -m http.server 8000` → Chrome에서 `dashboard.html` |
 
-## 배포 (라즈베리파이)
+## 배포 (EC2 + 학교 라즈베리파이)
 
-- `docker compose up -d --build` → `deploy/Dockerfile`이 웹 테스트·빌드 → 앱 웹 빌드 → nginx 이미지로 묶어 80번 포트에서 서빙한다. `/`는 관리자 웹, `/app/`은 앱 웹 빌드.
-- 공개 주소는 Tailscale Funnel(`sudo tailscale funnel --bg 80`). 라우팅 규칙을 바꾸면 `deploy/nginx.conf`의 새로고침 처리(`try_files`)도 확인한다.
-- AirChat 서버: `server/`(Node 기본 http + `@anthropic-ai/sdk`) → `api` 컨테이너(`deploy/api.Dockerfile`), nginx가 `/api/`를 프록시(분당 20회 제한). 키는 `server/.env`(깃 제외), 형식은 `server/.env.example`.
+- **EC2 (웹·앱·API):** `docker compose -f docker-compose.yml -f docker-compose.ec2.yml up -d --build` → `deploy/Dockerfile`이 웹 테스트·빌드 → 앱 웹 빌드 → nginx 이미지로 묶는다. `/`는 관리자 웹, `/app/`은 앱 웹 빌드, `/api/`는 API 서버.
+- **HTTPS:** No-IP 도메인으로 받은 인증서(`cert.crt`, `cert.key`)를 `CERT_DIR`(기본 `deploy/certs/`, 깃 제외)에 두면 `docker-compose.ec2.yml`이 nginx에 연결한다. 80은 443으로 넘긴다.
+- 라우팅 규칙은 `deploy/nginx.locations.conf` 한 곳에 있다 (HTTP용 `nginx.conf`, HTTPS용 `nginx.ec2.conf`가 같이 씀). 바꾸면 새로고침 처리(`try_files`)도 확인한다.
+- **API 서버:** `server/` → `api` 컨테이너(`deploy/api.Dockerfile`), nginx가 `/api/`를 프록시(분당 20회 제한). 같은 EC2의 io7 클라우드 브로커에는 `host.docker.internal`로 접속한다. 비밀값은 `server/.env`(깃 제외), 형식은 `server/.env.example`.
+- **EC2 보안그룹:** 80·443 공개, 8883(MQTT TLS, 학교 라파 게이트웨이용) 공개, 22·3000(io7 콘솔)·3003(Grafana)은 관리자 IP만, 1883은 닫는다.
+- **학교 라즈베리파이 (io7 엣지):** io7 edge 게이트웨이를 EC2의 io7 클라우드(No-IP 도메인, 8883 TLS)에 연결한다. io7app(자동 제어)도 여기서 돈다. ESP32는 라파의 **내부 IP**로 접속한다.
+- HTTPS 없이 로컬에서 확인할 때는 `docker compose up -d --build` (80번만).
 - 앱은 `remoteReply()`(airchat.js)로 서버에 묻고 실패하면 모의 엔진 `reply()`로 폴백한다. LLM은 제안(`propose_schedule`, `propose_rule`)만 하고, 시각 계산·카드 생성·등급 판단은 코드가 한다.
 
 ## 검증 (프로젝트 하네스)

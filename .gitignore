@@ -31,5 +31,7 @@ e2e/test-results/
 **/device.cfg
 **/wifi.cfg
 *.key
+# HTTPS 인증서 (EC2에서만 둠)
+deploy/certs/
 # io7app Docker가 설치하는 추가 패키지 폴더
 .local/
