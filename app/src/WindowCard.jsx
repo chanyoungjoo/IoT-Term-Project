@@ -1,6 +1,7 @@
 // 창문 카드 (반자동 제어): 현재 상태 + Rule 엔진 추천 + 원탭 실행
 // 시스템은 추천만 하고, 실제로 여닫는 건 사람이 버튼을 눌러서 한다 (학생 안전).
 // compact: 제어 탭처럼 [열기][닫기] 두 버튼으로 보여 줄 때
+// missing: 라이브 모드에서 창문 장치가 아직 연결되지 않음(null) → '센서 미연결', 버튼 비활성화
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Lightbulb } from 'lucide-react-native';
@@ -41,9 +42,10 @@ const TONE = {
   },
 };
 
-export default function WindowCard({ open, online = true, rec, onSet, note, compact }) {
+export default function WindowCard({ open, online: on = true, rec, onSet, note, compact, missing }) {
+  const online = on && !missing;
   const t = TONE[rec ? rec.action : 'calm'];
-  const state = !online ? '연결이 끊겼어요' : open ? '열려 있어요' : '닫혀 있어요';
+  const state = missing ? '센서 미연결' : !online ? '연결이 끊겼어요' : open ? '열려 있어요' : '닫혀 있어요';
   const caption = note || (rec ? '누르면 교실 창문이 바로 움직여요' : '지금은 추천이 없어요. 필요하면 직접 여닫을 수 있어요');
 
   return (
@@ -58,10 +60,12 @@ export default function WindowCard({ open, online = true, rec, onSet, note, comp
             <T w={800} size={18} color={t.fg} accessibilityLiveRegion="polite">{state}</T>
           </FadeIn>
         </View>
-        <View style={[s.live, { backgroundColor: t.live }]}>
-          <View style={[s.liveDot, { backgroundColor: t.dot }]} />
-          <T w={800} size={11} color={t.liveFg}>실시간</T>
-        </View>
+        {!missing && (
+          <View style={[s.live, { backgroundColor: t.live }]}>
+            <View style={[s.liveDot, { backgroundColor: t.dot }]} />
+            <T w={800} size={11} color={t.liveFg}>실시간</T>
+          </View>
+        )}
       </View>
 
       {rec && (

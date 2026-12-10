@@ -98,7 +98,10 @@ export const windows = rooms.map((r) => ({
 // ─────────────────────────────────────────────
 export const outdoor = {
   sensor: { pm25: 28, humidity: 55, online: true, measuredAt: school.updatedAt },
-  api: { pm25: 27, station: '○○동 측정소', ageMinutes: 40 },
+  // 서버 GET /api/outdoor의 api·weather와 같은 형태 (shared/live.js 상단 주석)
+  api: { pm25: 27, pm10: 41, pm25Flag: null, pm10Flag: null, station: '○○동 측정소', measuredAt: '2026-11-10T00:11:00.000Z', ageMinutes: 40 },
+  // 날씨 (기상청 초단기실황). rainType: 0 없음, 1 비, 2 비/눈, 3 눈, 5 빗방울, 6 빗방울눈날림, 7 눈날림
+  weather: { temperature: 8.4, humidity: 55, windSpeed: 2.1, windDir: 270, rain1h: 0, rainType: 0, observedAt: '2026-11-10T00:00:00.000Z' },
   // 시간대별 값 (과거 5시간 측정 + 현재 + 미래 5시간 예측)
   // ※ 예측(ML)은 이번 구현 범위에서 제외 → 화면에는 "향후 확장" 표시와 함께 더미로만 사용
   history: [16, 19, 21, 24, 26],

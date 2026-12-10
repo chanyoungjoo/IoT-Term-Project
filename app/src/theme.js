@@ -30,6 +30,7 @@ export const LEVEL = {
   ok: { fg: C.okText, bg: C.okBg, bar: C.ok },
   warn: { fg: C.warnText, bg: C.warnBg, bar: C.warn },
   bad: { fg: C.badText, bg: C.badBg, bar: C.bad },
+  none: { fg: C.textSub, bg: C.bg, bar: C.border }, // 라이브 모드 센서 미연결
 };
 
 export const shadow = {

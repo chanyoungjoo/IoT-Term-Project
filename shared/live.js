@@ -3,12 +3,16 @@
 // 엣지 서버(라즈베리파이)의 GET /api/live 응답 형태. 필드 이름·구조는 dummyData.js의 같은 항목과 맞춘다.
 // 형태를 바꾸면 dummyData.js와 아래 sampleLive()도 함께 고친다 (CLAUDE.md "데이터 모드").
 // {
-//   room:     { id, name, floor, teacher, sensor: { pm25, co2, temperature, humidity, measuredAt } },  // dummyData.rooms[n]
-//   outdoor:  { sensor: { pm25, humidity, online, measuredAt } | null,                                // dummyData.outdoor.sensor
-//               api: { pm25, station, ageMinutes } | null },                                        // dummyData.outdoor.api
-//   purifier: { id, roomId, online, power, mode, speed, filterLife, lastAction },                   // dummyData.purifiers[n]
-//   window:   { id, roomId, online, open, lastAction },                                             // dummyData.windows[n]
+//   room:     { id, name, floor, teacher,
+//               sensor: { pm25, co2, temperature, humidity, measuredAt } | null },                 // dummyData.rooms[n]
+//   outdoor:  { sensor: { pm25, humidity, online, measuredAt } | null,                            // dummyData.outdoor.sensor
+//               api: { pm25, pm10, pm25Flag, pm10Flag, station, measuredAt, ageMinutes } | null, // dummyData.outdoor.api
+//               weather: { temperature, humidity, windSpeed, windDir, rain1h, rainType, observedAt } | null }, // dummyData.outdoor.weather
+//   purifier: { id, roomId, online, power, mode, speed, filterLife, lastAction } | null,         // dummyData.purifiers[n]
+//   window:   { id, roomId, online, open, lastAction } | null,                                   // dummyData.windows[n]
 // }
+// null = 그 장치가 아직 연결되지 않음(MQTT 연결 전). 화면은 "센서 미연결"로 표시하고 더미로 채우지 않는다.
+// 시각(measuredAt, observedAt)은 UTC ISO 문자열. 화면에는 kstTime()으로 한국 시간을 보여 준다.
 //
 // React를 쓰지 않는 순수 JS라 웹·앱·Node 테스트 어디서나 import 할 수 있다.
 // 화면 쪽 hook(useSyncExternalStore)은 각자의 api.js에 둔다.
@@ -23,12 +27,13 @@ export const LIVE_STALE_MS = 60000; // 1분 넘게 못 받으면 '끊김'으로 
 // 응답이 약속한 형태인지 확인. 하나라도 빠지면 화면에 쓰지 않는다 (더미로 채우지 않음).
 export function isLivePayload(x) {
   const s = x?.room?.sensor;
+  const nullOr = (v, check) => v === null || (v != null && check(v)); // null(미연결)은 통과, 값이 있으면 타입 검사
   return Boolean(
     x && x.room && typeof x.room.id === 'string' && typeof x.room.name === 'string' &&
-    s && ['pm25', 'co2', 'temperature', 'humidity'].every((k) => typeof s[k] === 'number') &&
+    nullOr(s, () => ['pm25', 'co2', 'temperature', 'humidity'].every((k) => typeof s[k] === 'number')) &&
     x.outdoor && 'sensor' in x.outdoor && 'api' in x.outdoor &&
-    x.purifier && typeof x.purifier.power === 'boolean' &&
-    x.window && typeof x.window.open === 'boolean',
+    nullOr(x.purifier, (p) => typeof p.power === 'boolean') &&
+    nullOr(x.window, (w) => typeof w.open === 'boolean'),
   );
 }
 
@@ -37,7 +42,7 @@ export function sampleLive(roomId = '2-2') {
   const room = d.rooms.find((r) => r.id === roomId);
   return {
     room,
-    outdoor: { sensor: d.outdoor.sensor, api: d.outdoor.api },
+    outdoor: { sensor: d.outdoor.sensor, api: d.outdoor.api, weather: d.outdoor.weather },
     purifier: d.purifiers.find((p) => p.roomId === roomId),
     window: d.windows.find((w) => w.roomId === roomId),
   };
@@ -45,21 +50,46 @@ export function sampleLive(roomId = '2-2') {
 
 // 라이브 응답 → 화면용 값. 앱 getRoomView()와 같은 이름을 써서 홈 화면을 그대로 쓸 수 있게 한다.
 // 판정은 더미 모드와 같은 rules.js를 거친다 (실외값은 실외 센서 우선, 이상하면 공공 API).
+// 실내 센서가 없으면(null) 판정(judge, decision, windowRec)도 null — 추측해서 판단하지 않는다.
 export function liveView(data) {
   const { room, outdoor, purifier, window } = data;
-  const sensor = room.sensor;
+  const sensor = room.sensor ?? null;
   const pm = pickOutdoorPm(outdoor);
   const outState = outdoorStatus(pm.pm25);
   return {
-    room, sensor, outdoor, purifier, window,
+    room, sensor, outdoor, purifier: purifier ?? null, window: window ?? null,
     outPm: pm.pm25, // 판정에 쓴 실외 PM2.5 (없으면 null)
     outSource: pm.source, // 'sensor' | 'api' | 'unknown'
     outState,
-    judge: judgeRoom(sensor),
-    decision: decide({ sensor, outdoor: outState, purifierMode: purifier.mode }),
-    windowRec: window.online ? recommendWindow({ sensor, outdoor: outState, windowOpen: window.open }) : null,
+    judge: sensor ? judgeRoom(sensor) : null,
+    decision: sensor ? decide({ sensor, outdoor: outState, purifierMode: purifier?.mode }) : null,
+    windowRec: sensor && window?.online ? recommendWindow({ sensor, outdoor: outState, windowOpen: window.open }) : null,
     isDemo: false,
   };
+}
+
+// 기상청 강수형태(PTY) 코드 → 글자
+const RAIN_TYPES = { 0: '강수 없음', 1: '비', 2: '비/눈', 3: '눈', 5: '빗방울', 6: '빗방울눈날림', 7: '눈날림' };
+export const rainText = (code) => RAIN_TYPES[code] ?? '강수 정보 없음';
+
+// 날씨 한 줄: "기온 3.7°C · 습도 92% · 비"
+export function weatherText(w) {
+  if (!w) return '날씨 정보 없음';
+  return `기온 ${w.temperature ?? '-'}°C · 습도 ${w.humidity ?? '-'}% · ${rainText(w.rainType)}`;
+}
+
+// UTC ISO 문자열 → 한국 시간 "오후 3:00". 값이 없거나 이상하면 null
+export function kstTime(iso) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  return new Date(t).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit' });
+}
+
+// 공공 API 실외값 한 줄: "27㎍/㎥ · ○○동 측정소" / Flag가 있으면 "측정 중단: 통신장애 · …"
+export function apiPmText(api) {
+  if (!api) return '없음';
+  const value = api.pm25Flag ? `측정 중단: ${api.pm25Flag}` : `${api.pm25 ?? '-'}㎍/㎥`;
+  return `${value} · ${api.station}`;
 }
 
 // 마지막 수신 시각 → "방금 받았어요" / "마지막 수신 3분 전"
@@ -78,7 +108,7 @@ export function liveAgeText(lastReceivedAt, now = Date.now()) {
 // status: 'connecting'(아직 한 번도 못 받음) | 'ok' | 'stale'(1분 넘게 새 값 없음)
 export function liveFreshness(state, now = Date.now(), staleMs = LIVE_STALE_MS) {
   if (!state.data) return { status: 'connecting', ageText: liveAgeText(null, now) };
-  const at = Date.parse(state.data.room.sensor.measuredAt) || state.lastReceivedAt;
+  const at = Date.parse(state.data.room.sensor?.measuredAt) || state.lastReceivedAt; // 실내 센서 미연결이면 수신 시각
   return { status: now - at > staleMs ? 'stale' : 'ok', ageText: liveAgeText(at, now) };
 }
 

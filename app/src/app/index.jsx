@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronDown, Cloud, Thermometer, Droplet, RadioTower, TriangleAlert } from 'lucide-react-native';
 import { MaskIcon } from '../MaskIcon';
 import { THRESHOLDS } from '../../../shared/rules';
+import { weatherText } from '../../../shared/live';
 import { currentTeacher, getRoomView, school, useLive } from '../api';
 import { useAppState } from '../store';
 import { C, GRAD, HERO, LEVEL } from '../theme';
@@ -34,11 +35,16 @@ function HomeBody({ live }) {
   useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [user]);
   const v = live ? live.view : getRoomView(roomId, demo, windowEdits[roomId]);
   const { sensor, decision, outPm, outState } = v;
-  const hero = HERO[decision.rule];
-  const co2Lv = sensor.co2 >= THRESHOLDS.co2High ? 'warn' : 'ok';
-  const pmLv = sensor.pm25 >= THRESHOLDS.indoorPm25Bad ? 'bad' : 'ok';
-  const tempOk = inRange(sensor.temperature, THRESHOLDS.comfortTemp);
-  const humOk = inRange(sensor.humidity, THRESHOLDS.comfortHumidity);
+  // 라이브 모드에서 실내 센서 미연결이면 sensor·decision이 null → 히어로는 기본(정상) 색, 숫자는 '-'
+  const rule = decision?.rule ?? 5;
+  const hero = HERO[rule];
+  const co2Lv = sensor?.co2 >= THRESHOLDS.co2High ? 'warn' : 'ok';
+  const pmLv = sensor?.pm25 >= THRESHOLDS.indoorPm25Bad ? 'bad' : 'ok';
+  const tempOk = sensor && inRange(sensor.temperature, THRESHOLDS.comfortTemp);
+  const humOk = sensor && inRange(sensor.humidity, THRESHOLDS.comfortHumidity);
+  const NO = '센서 미연결';
+  const title = decision ? decision.title : '실내 센서 연결을\n기다리는 중이에요';
+  const message = decision ? decision.message : '실내 센서가 연결되면 공기 상태를 판단해 알려 드려요.';
   const myRooms = currentTeacher.roomIds;
   const nextRoom = myRooms[(myRooms.indexOf(roomId) + 1) % myRooms.length];
   const onHero = hero.fg === '#ffffff';
@@ -47,8 +53,8 @@ function HomeBody({ live }) {
   return (
     <ScrollView ref={scrollRef} bounces={false} overScrollMode="never" style={{ backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 120 }}>
       <Animated.View style={[s.hero, { backgroundColor: heroBg, paddingTop: insets.top }]}>
-        <FadeIn key={`g${decision.rule}`} from={0} duration={500} style={StyleSheet.absoluteFill}>
-          <Gradient colors={GRAD.hero[decision.rule]} glow={0.22} />
+        <FadeIn key={`g${rule}`} from={0} duration={500} style={StyleSheet.absoluteFill}>
+          <Gradient colors={GRAD.hero[rule]} glow={0.22} />
         </FadeIn>
         <Header
           tint={hero.fg} bubble={hero.chip}
@@ -73,20 +79,24 @@ function HomeBody({ live }) {
 
         {/* 숫자 카드(같은 폭) · 창문 그림 · 숫자 카드. 카드 폭이 같아서 숫자 길이가 달라져도 창문은 항상 가운데 */}
         <View style={s.compare}>
-          <HeroMetric hero={hero} label="실내 CO₂" value={fmt(sensor.co2)} unit="ppm" bad={co2Lv === 'warn'}
-            status={co2Lv === 'warn' ? '환기 필요' : '양호'} />
-          <WindowArt rule={decision.rule} color={hero.fg} bg={hero.bg} />
+          <HeroMetric hero={hero} label="실내 CO₂" value={sensor ? fmt(sensor.co2) : '-'} unit="ppm" bad={co2Lv === 'warn'}
+            status={!sensor ? NO : co2Lv === 'warn' ? '환기 필요' : '양호'} extra={sensor ? null : NO} />
+          <WindowArt rule={rule} color={hero.fg} bg={hero.bg} />
           <HeroMetric hero={hero} label="실외 PM2.5" value={outPm ?? '-'} unit="㎍/㎥" bad={outState === 'bad'}
-            status={outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'} />
+            status={outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'}
+            extra={[
+              outPm == null && v.outdoor?.api?.pm25Flag ? `측정 중단: ${v.outdoor.api.pm25Flag}` : null, // 공공 API Flag(통신장애 등)
+              weatherText(v.outdoor?.weather).replace('기온 ', ''),
+            ].filter(Boolean).join('\n')} />
         </View>
 
         {/* 제목·설명 (가운데 정렬). 상태가 바뀌면 이전 문구는 위로, 새 문구는 아래에서 올라옴 (textMotion.jsx) */}
         <View style={{ marginTop: 20 }}>
           <SwapText w={800} size={26} color={hero.fg} style={[s.center, { lineHeight: 34 }]} lineBreakStrategyIOS="hangul-word" accessibilityRole="header">
-            {decision.title}
+            {title}
           </SwapText>
           <SwapText size={15} color={hero.sub} style={[s.center, { lineHeight: 22 }]} containerStyle={{ marginTop: 6 }} lineBreakStrategyIOS="hangul-word">
-            {decision.message}
+            {message}
           </SwapText>
         </View>
       </Animated.View>
@@ -102,7 +112,7 @@ function HomeBody({ live }) {
         {/* 창문 카드: 추천 + 원탭 실행 (지금 할 일 카드를 대신함) */}
         <FadeIn delay={100}>
           <WindowCard
-            open={v.window.open} online={v.window.online} rec={v.windowRec}
+            open={v.window?.open ?? false} online={v.window?.online} rec={v.windowRec} missing={!v.window}
             onSet={(open) => { if (!live) setWindowOpen(roomId, open); }} // 라이브: 실제 명령(cmd) 연결 전이라 화면만 바꾸지 않는다
             note={live ? '창문 원격 제어는 엣지 서버 명령 연결 후에 열려요'
               : windowEdits[roomId] !== undefined ? `방금 창문을 ${windowEdits[roomId] ? '열었어요' : '닫았어요'}` : null}
@@ -110,31 +120,32 @@ function HomeBody({ live }) {
         </FadeIn>
         <FadeIn delay={120}>
           <View style={s.row}>
-            <MetricCard icon={Cloud} label="CO₂" value={fmt(sensor.co2)} unit="ppm" level={co2Lv}
-              levelText={co2Lv === 'warn' ? '환기 필요' : '양호'} ratio={sensor.co2 / (THRESHOLDS.co2High * 1.6)}
+            <MetricCard icon={Cloud} label="CO₂" value={sensor ? fmt(sensor.co2) : '-'} unit="ppm" level={sensor ? co2Lv : 'none'}
+              levelText={!sensor ? NO : co2Lv === 'warn' ? '환기 필요' : '양호'} ratio={sensor ? sensor.co2 / (THRESHOLDS.co2High * 1.6) : 0}
               mark={1 / 1.6} caption={`기준 ${fmt(THRESHOLDS.co2High)}ppm`} />
-            <MetricCard icon={MaskIcon} label="PM2.5" value={sensor.pm25} unit="㎍/㎥" level={pmLv}
-              levelText={pmLv === 'bad' ? '나쁨' : '양호'} ratio={sensor.pm25 / (THRESHOLDS.indoorPm25Bad * 1.6)}
+            <MetricCard icon={MaskIcon} label="PM2.5" value={sensor ? sensor.pm25 : '-'} unit="㎍/㎥" level={sensor ? pmLv : 'none'}
+              levelText={!sensor ? NO : pmLv === 'bad' ? '나쁨' : '양호'} ratio={sensor ? sensor.pm25 / (THRESHOLDS.indoorPm25Bad * 1.6) : 0}
               mark={1 / 1.6} caption={`기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥`} />
           </View>
         </FadeIn>
         <FadeIn delay={190}>
           <View style={s.row}>
-            <MetricCard icon={Thermometer} label="온도" value={sensor.temperature.toFixed(1)} unit="°C"
-              level={tempOk ? 'ok' : 'warn'} levelText={tempOk ? '양호' : '확인'} ratio={sensor.temperature / 35}
+            <MetricCard icon={Thermometer} label="온도" value={sensor ? sensor.temperature.toFixed(1) : '-'} unit="°C"
+              level={!sensor ? 'none' : tempOk ? 'ok' : 'warn'} levelText={!sensor ? NO : tempOk ? '양호' : '확인'} ratio={sensor ? sensor.temperature / 35 : 0}
               caption={`적정 ${THRESHOLDS.comfortTemp.join('~')}°C`} />
-            <MetricCard icon={Droplet} label="습도" value={sensor.humidity} unit="%"
-              level={humOk ? 'ok' : 'warn'} levelText={humOk ? '양호' : '확인'} ratio={sensor.humidity / 100}
+            <MetricCard icon={Droplet} label="습도" value={sensor ? sensor.humidity : '-'} unit="%"
+              level={!sensor ? 'none' : humOk ? 'ok' : 'warn'} levelText={!sensor ? NO : humOk ? '양호' : '확인'} ratio={sensor ? sensor.humidity / 100 : 0}
               caption={`적정 ${THRESHOLDS.comfortHumidity.join('~')}%`} />
           </View>
         </FadeIn>
         <FadeIn delay={330}>
           <Card>
             <T w={700} size={17}>실내·외 PM2.5 비교</T>
-            <CompareBar label="교실 안" value={sensor.pm25} level={pmLv} />
+            <CompareBar label="교실 안" value={sensor?.pm25} level={pmLv} />
             <CompareBar label="바깥" value={outPm} level={outState === 'bad' ? 'bad' : 'ok'} />
             <T size={13} color={C.textSub} style={{ marginTop: 10 }}>
-              {outPm == null ? '바깥 값을 아직 받지 못했어요.'
+              {!sensor ? '실내 센서가 연결되면 비교할 수 있어요.'
+                : outPm == null ? '바깥 값을 아직 받지 못했어요.'
                 : outPm > sensor.pm25 ? `바깥이 교실보다 ${outPm - sensor.pm25}㎍/㎥ 더 탁해요.`
                 : `교실이 바깥보다 ${sensor.pm25 - outPm}㎍/㎥ 더 탁해요.`}
             </T>
@@ -187,9 +198,10 @@ function CompareBar({ label, value, level }) {
 }
 
 // 히어로 숫자 카드 (반투명, 가운데 정렬): 라벨 / 숫자 / 상태 칩
-function HeroMetric({ hero, label, value, unit, bad, status }) {
+// extra: 카드 맨 아래 작은 한 줄 (실외: 날씨, 실내 미연결: '센서 미연결'). 카드 폭은 그대로라 창문 그림은 가운데 유지
+function HeroMetric({ hero, label, value, unit, bad, status, extra }) {
   return (
-    <View style={[s.metricCard, { backgroundColor: hero.glass }]} accessible accessibilityLabel={`${label} ${value}, ${status}`}>
+    <View style={[s.metricCard, { backgroundColor: hero.glass }]} accessible accessibilityLabel={`${label} ${value}, ${status}${extra && extra !== status ? `, ${extra}` : ''}`}>
       <T w={600} size={13} color={hero.sub} numberOfLines={1}>{label}</T>
       {/* 숫자 + 단위를 한 줄에 (단위는 항상 표시) */}
       <View style={s.valueRow}>
@@ -202,6 +214,7 @@ function HeroMetric({ hero, label, value, unit, bad, status }) {
           <T w={700} size={12} color={hero.bg} numberOfLines={1}>{status}</T>
         </View>
       ) : null}
+      {extra ? <T size={11} color={hero.sub} numberOfLines={3} style={[s.center, { marginTop: 2 }]}>{extra}</T> : null}
     </View>
   );
 }
