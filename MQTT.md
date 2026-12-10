@@ -1,0 +1,198 @@
+# MQTT 토픽·메시지 규칙
+
+AirClass 장치들이 주고받는 MQTT 토픽, 장치 ID, 필드 이름을 정한 문서예요.
+펌웨어·io7app·서버·웹·앱이 모두 **이 문서의 이름을 그대로** 써요.
+
+- io7 코드 작성 방법(함수, 패턴)은 [`IO7.md`](IO7.md)를 봐요. 이 문서는 **우리 프로젝트의 약속**이에요.
+- 여기 없는 장치 ID·토픽·필드 이름은 **새로 지어내지 않아요.** 필요하면 이 문서부터 고치고 PR로 합의해요.
+- 범위: 교실 1곳(미니어처) 기준이에요.
+
+---
+
+## 1. 전체 구성
+
+```
+                  학교 라즈베리파이 (io7 엣지)                EC2 (No-IP 도메인)
+[ESP32 × 5] ──▶ ┌─────────────────────────┐   evt ▶   ┌──────────────────────────────┐
+  (라파 내부 IP)  │ 로컬 브로커               │ ────────▶ │ io7 클라우드 브로커 · InfluxDB  │
+            ◀── │ io7app (자동 제어: 팬)     │ ◀──────── │        ▲ 내부 접속             │
+                 │ 게이트웨이                │   ◀ cmd   │ AirClass API 서버 (/api/*)    │
+                 └─────────────────────────┘  8883 TLS │ nginx: 웹 · 앱 (HTTPS)         │
+                                                        └──────────────────────────────┘
+                                                                   ▲ 웹·앱 버튼 (수동 제어)
+```
+
+- **학교 라파:** 장치가 붙는 로컬 브로커, io7app 자동 제어, EC2로 올려 주는 게이트웨이. 인터넷이 끊겨도 자동 제어는 계속돼요.
+- **EC2:** io7 클라우드 브로커, API 서버, 웹·앱. API 서버는 같은 EC2의 브로커에 내부로 접속해요.
+- 게이트웨이가 이벤트(`evt`)는 EC2로 올리고, 명령(`cmd`)은 라파로 내려 줘요. 연결은 **라파 → EC2 방향**으로 맺어요 (학교 방화벽 안에서도 됨).
+- **보드 하나 = 장치 ID 하나**예요. 센서마다 보드를 따로 써서, 한 장치가 끊겨도 나머지는 계속 동작해요.
+
+## 2. 장치 목록
+
+| 장치 ID | 부품 | 위치 | 보내는 것 | 받는 것 |
+|---|---|---|---|---|
+| `outdoorpm` | PMS7003 | 미니어처 바깥 | 실외 PM2.5·PM10 | 없음 |
+| `indoorpm` | PMS7003 | 교실 안 | 실내 PM2.5·PM10 | 없음 |
+| `indoorco2` | SCD41 | 교실 안 | 실내 CO₂·온도·습도 | 없음 |
+| `window` | 서보 + 리드 스위치(선택) | 창문 | 창문 상태 | 열기·닫기 명령 |
+| `purifier` | 릴레이 + 팬 | 교실 안 | 팬 상태 | 켜기·끄기 명령 |
+
+- 장치 ID는 **영어 소문자와 숫자만** 써요.
+- 교실이 늘어나면 장치 ID 규칙을 그때 다시 정해요.
+
+## 3. 토픽 형식 (io7 규칙)
+
+```
+iot3/<장치ID>/evt/<이벤트ID>/fmt/json    장치 → 브로커 (측정값·상태)
+iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령)
+```
+
+- 페이로드는 항상 `{"d": { ... }}` 형식이에요.
+- 토픽 문자열은 직접 만들지 않아요. 장치는 `publishEvent`, io7app은 `on_event`·`send_cmd`가 만들어요 (`IO7.md` 참고).
+
+## 4. 이벤트 (장치 → 브로커)
+
+모든 장치는 **5초마다** `status` 이벤트를 보내요.
+
+| 토픽 | 페이로드 예시 | 필드 |
+|---|---|---|
+| `iot3/outdoorpm/evt/status/fmt/json` | `{"d": {"pm25": 41, "pm10": 60}}` | `pm25`, `pm10` (㎍/㎥) |
+| `iot3/indoorpm/evt/status/fmt/json` | `{"d": {"pm25": 18, "pm10": 25}}` | `pm25`, `pm10` (㎍/㎥) |
+| `iot3/indoorco2/evt/status/fmt/json` | `{"d": {"co2": 820, "temperature": 23.5, "humidity": 46}}` | `co2` (ppm), `temperature` (℃), `humidity` (%) |
+| `iot3/window/evt/status/fmt/json` | `{"d": {"open": 0, "sensed": 0}}` | `open` (1 열림 / 0 닫힘), `sensed` (1 리드 스위치로 확인 / 0 서보 출력 기준) |
+| `iot3/purifier/evt/status/fmt/json` | `{"d": {"power": 1}}` | `power` (1 켜짐 / 0 꺼짐) |
+
+## 5. 명령 (브로커 → 장치)
+
+| 토픽 | 페이로드 예시 | 값 |
+|---|---|---|
+| `iot3/window/cmd/window/fmt/json` | `{"d": {"window": "close", "by": "user"}}` | `window`: `"open"` / `"close"` |
+| `iot3/purifier/cmd/purifier/fmt/json` | `{"d": {"purifier": "on", "by": "user"}}` | `purifier`: `"on"` / `"off"` |
+
+- `by`: 누가 보냈는지예요. `"auto"`는 io7app 자동 제어, `"user"`는 웹·앱 버튼(서버가 보냄)이에요.
+- 자동 제어는 **io7app**이, 수동 제어는 **서버**가 같은 토픽으로 보내요.
+- **창문은 반자동이에요** (`CLAUDE.md` "자동 제어 규칙"). 시스템은 열기·닫기를 **추천만** 하고, 창문 명령은 사람이 웹·앱 버튼을 눌렀을 때만(`by: "user"`) 나가요. io7app은 창문 명령을 보내지 않아요.
+
+## 6. 공통 약속
+
+1. **값은 전부 숫자예요.** 상태도 `true`/`false`가 아니라 `1`/`0`이에요. io7의 InfluxDB가 숫자만 저장하기 때문이에요.
+2. **주기:** 모든 장치가 5초마다 `status`를 보내요. (SCD41도 5초마다 새 값을 만들어요.)
+3. **명령 처리 직후 바로 보고:** 창문·팬은 명령을 받아 움직인 뒤 주기를 기다리지 않고 `status`를 바로 보내요.
+4. **부팅 시 기본 상태:** 창문은 **닫힘**, 팬은 **꺼짐**으로 시작하고 바로 `status`를 보내요. 재부팅 후 화면과 실제 모형이 어긋나지 않게 하려는 거예요.
+5. **끊김 기준:** 장치에서 **15초**(주기 5초 × 3) 동안 소식이 없으면 그 장치만 끊긴 것으로 봐요.
+6. **값 단위 처리:** 끊긴 장치의 값만 비우고(`null`), 나머지 값과 규칙은 계속 동작해요. 없는 값은 추측하지 않아요 (0으로 채우지 않기).
+
+## 7. 서버 → 화면 매핑 (`GET /api/live`)
+
+서버는 장치마다 **마지막 값과 받은 시각**을 기억하고, 화면에 보낼 데이터를 아래처럼 만들어요.
+
+| 장치·필드 | `/api/live` 위치 | 변환 |
+|---|---|---|
+| `outdoorpm.pm25` | `outdoor.sensor.pm25` | 그대로 |
+| `indoorpm.pm25` | `room.sensor.pm25` | 그대로 |
+| `indoorco2.co2` | `room.sensor.co2` | 그대로 |
+| `indoorco2.temperature` | `room.sensor.temperature` | 그대로 |
+| `indoorco2.humidity` | `room.sensor.humidity` | 그대로 |
+| `window.open` | `window.open` | `1` → `true`, `0` → `false` |
+| `purifier.power` | `purifier.power` | `1` → `true`, `0` → `false` |
+| (공공 API) | `outdoor.api`, `outdoor.weather` | `server/src/outdoor.js` |
+
+끊긴 장치 처리 (15초 기준):
+
+| 끊긴 장치 | 화면 데이터 |
+|---|---|
+| `indoorpm` | `room.sensor.pm25`만 `null` |
+| `indoorco2` | `room.sensor.co2`, `temperature`, `humidity`가 `null` |
+| `outdoorpm` | `outdoor.sensor`가 `null` (판정은 공공 API 값으로 대신) |
+| `window` | `window.online: false` (화면은 "센서 미연결", 버튼 비활성) |
+| `purifier` | `purifier.online: false` (화면은 "센서 미연결", 버튼 비활성) |
+| 한 번도 받은 적 없음 | 해당 값·장치 전체 `null` |
+
+- `shared/live.js`의 `isLivePayload`·`liveView`와 웹·앱 화면은 **값 하나만 `null`인 경우**도 처리해야 해요 (예: `pm25`는 숫자, `co2`는 `null`).
+
+## 8. 자동 제어 규칙 원칙 (io7app)
+
+규칙마다 **자기에게 필요한 값만** 확인해요. 필요한 값이 없으면 그 규칙만 쉬고(아무 명령도 안 보냄), 나머지 규칙은 계속 돌아요.
+
+`CLAUDE.md`의 "자동 제어 규칙"을 장치 값 기준으로 나눈 표예요. **io7app이 자동으로 움직이는 건 팬(공기청정기)뿐**이고, 창문은 화면에서 추천만 해요.
+
+| 규칙 (`CLAUDE.md`) | 필요한 값 | io7app 동작 | 화면 (웹·앱) |
+|---|---|---|---|
+| 1. 실내 PM2.5 나쁨 | 실내 PM2.5 | `purifier` on (정상이면 off) | 공기청정기 상태 |
+| 2. CO₂ 높음 + 실외 양호 | 실내 CO₂, 실외 PM2.5 | 없음 | 창문 **열기 추천** |
+| 3. CO₂ 높음 + 실외 나쁨 | 실내 CO₂, 실외 PM2.5 | `purifier` on | 창문 **닫기 추천** |
+| 실외 나쁨 + 창문 열림 | 실외 PM2.5, 창문 상태 | 없음 | 창문 **닫기 추천** |
+| 5. 모두 정상 | 위 값 | `purifier` off (절전) | 정상 |
+
+- 팬은 규칙 1 **또는** 규칙 3이 켜라고 하면 켜요. 값이 없는 규칙은 판단에서 빠져요 (예: CO₂ 센서가 끊기면 규칙 3은 쉬고, 규칙 1만으로 판단).
+- 창문 추천은 웹·앱이 `shared/rules.js`의 `recommendWindow()`로 계산해요. io7app이 따로 만들지 않아요.
+
+- **기준값**은 `shared/rules.js`의 `THRESHOLDS`와 같은 값을 써요 (`indoorPm25Bad`, `co2High`, `outdoorPm25Bad`). io7app은 Python이라 직접 불러올 수 없으니, 바꿀 때는 **두 곳을 같이** 고쳐요.
+- **히스테리시스:** 기준값 근처에서 켰다 껐다 반복하지 않게, 켜는 값과 끄는 값에 차이를 둬요.
+- **같은 명령 반복 금지:** 이미 그 상태면 명령을 다시 보내지 않아요.
+- **수동 우선:** `by: "user"` 명령을 보면 그 장치는 일정 시간 자동 제어를 멈춰요.
+- 실외 값은 실외 센서가 끊기면 공공 API 값(서버가 받음)으로 대신할 수 있어요. 이 연결 방법은 구현할 때 정해요.
+
+## 9. 펌웨어·배선 메모
+
+**공통**
+- IO7FuPython 패턴을 따라요 (`IO7.md`). `main.py`는 `import device`만, 코드는 `device.py`에.
+- **브로커 주소는 학교 라파의 내부 IP**예요 (EC2 주소가 아니에요). 많은 공유기가 안에서 자기 공인 주소로 다시 들어오는 연결을 지원하지 않아서예요. 라파 내부 IP는 바뀌지 않게 고정해 둬요.
+- `device.cfg`, `wifi.cfg`는 깃에 올리지 않아요 (`.gitignore`에 등록됨).
+
+**`window` (서보 + 리드 스위치)**
+- 서보: 신호선은 ESP32 GPIO(PWM), **전원은 별도 5V**, **GND는 ESP32와 공통**. 움직인 뒤 PWM을 꺼서 떨림과 전력 소모를 줄여요.
+- 리드 스위치: 한쪽은 GPIO(**내부 풀업**), 다른 쪽은 GND. 자석이 가까우면 0(닫힘), 멀면 1(열림).
+- 펌웨어 맨 위 설정 `USE_REED = False`로 리드 스위치 사용 여부를 골라요.
+  - `True`: `open` = 리드 스위치 값, `sensed: 1`
+  - `False`: `open` = 서보에 마지막으로 보낸 위치, `sensed: 0`
+
+**`purifier` (릴레이 + 팬)**
+- 팬 전원은 릴레이로 켜고 꺼요. ESP32 핀으로 팬을 직접 켜지 않아요.
+- 릴레이 모듈이 3.3V 신호로 동작하는지, LOW일 때 켜지는(active-low) 모듈인지 먼저 확인해요. 반대로 동작하면 펌웨어에서 값을 뒤집어요.
+
+**센서**
+- PMS7003: UART, SCD41: I2C. 단독 테스트 코드는 `sensor_test/`에 있어요.
+
+## 10. 테스트 명령
+
+하드웨어 없이 서버·io7app·화면을 개발할 때 써요. 브로커에 인증이 있으면 `-h <주소> -u <사용자> -P <비밀번호>`를 붙여요.
+
+- **학교 라파에서** 이벤트를 보내면 게이트웨이를 거쳐 EC2까지 올라가요. 장치 → EC2 전체 경로를 확인할 때 써요.
+- **EC2에서** 구독하면 라파에서 올라온 이벤트가 보여요. 명령을 EC2에서 보내면 라파까지 내려가야 해요.
+- 서버·화면만 개발할 때는 **로컬 Mosquitto**(내 컴퓨터)에 보내고 `MQTT_URL`을 로컬로 바꿔서 써도 돼요.
+
+```bash
+# 전체 토픽 지켜보기
+mosquitto_sub -v -t 'iot3/#'
+
+# 실내: 정상
+mosquitto_pub -t iot3/indoorpm/evt/status/fmt/json  -m '{"d":{"pm25":12,"pm10":20}}'
+mosquitto_pub -t iot3/indoorco2/evt/status/fmt/json -m '{"d":{"co2":620,"temperature":23.5,"humidity":46}}'
+
+# 실내: CO₂ 높음
+mosquitto_pub -t iot3/indoorco2/evt/status/fmt/json -m '{"d":{"co2":1250,"temperature":24,"humidity":45}}'
+
+# 실외: 미세먼지 나쁨
+mosquitto_pub -t iot3/outdoorpm/evt/status/fmt/json -m '{"d":{"pm25":58,"pm10":80}}'
+
+# 창문·팬 상태 보고 흉내
+mosquitto_pub -t iot3/window/evt/status/fmt/json   -m '{"d":{"open":1,"sensed":0}}'
+mosquitto_pub -t iot3/purifier/evt/status/fmt/json -m '{"d":{"power":0}}'
+
+# 명령 보내기 (장치가 받는지 확인)
+mosquitto_pub -t iot3/window/cmd/window/fmt/json       -m '{"d":{"window":"close","by":"user"}}'
+mosquitto_pub -t iot3/purifier/cmd/purifier/fmt/json   -m '{"d":{"purifier":"on","by":"user"}}'
+```
+
+끊김 테스트: 위 값을 보낸 뒤 **15초 이상** 아무것도 보내지 않으면, 그 장치의 값만 화면에서 "센서 미연결"로 바뀌어야 해요.
+
+## 11. 아직 정하지 않은 것
+
+- [ ] 학교 라파 내부 IP (ESP32 `device.cfg`의 브로커 주소), 로컬 브로커 인증 방식
+- [ ] 라파 게이트웨이 → EC2 io7 클라우드 연결 설정 (No-IP 도메인, 8883 TLS, 게이트웨이 등록 여부)
+- [ ] EC2 io7 콘솔에서 앱 계정 발급 (서버 `MQTT_USER`, `MQTT_PASS`)
+- [ ] io7에 장치 ID 등록 확인 (이름 규칙 통과 여부)
+- [ ] 서보 열림·닫힘 각도 (미니어처에 맞춰 조정)
+- [ ] 히스테리시스 값, 수동 조작 후 자동 제어 멈춤 시간
+- [ ] 미니어처 시연용 기준값 (실제 환경에 맞춰 조정)

@@ -1,0 +1,10 @@
+# EC2 배포용 덧붙임 설정 (HTTPS)
+# 실행: docker compose -f docker-compose.yml -f docker-compose.ec2.yml up -d --build
+# 인증서: No-IP 도메인으로 받은 cert.crt, cert.key를 CERT_DIR(기본 ./deploy/certs)에 둔다. 깃에 올리지 않는다.
+services:
+  airclass:
+    ports:
+      - "443:443"
+    volumes:
+      - ./deploy/nginx.ec2.conf:/etc/nginx/conf.d/default.conf:ro   # HTTP 설정 대신 HTTPS 설정
+      - ${CERT_DIR:-./deploy/certs}:/etc/nginx/certs:ro

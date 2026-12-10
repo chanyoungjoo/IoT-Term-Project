@@ -1,7 +1,8 @@
 # 🤖 AirClass API 서버 (AirChat)
 
 앱의 **AirChat** 대화를 Claude Haiku에 연결하는 서버예요.
-라즈베리파이의 Docker 컨테이너(`api`)에서 돌고, nginx가 `/api/` 요청을 이 서버로 넘겨요.
+EC2의 Docker 컨테이너(`api`)에서 돌고, nginx가 `/api/` 요청을 이 서버로 넘겨요.
+장치 값(MQTT)은 같은 EC2의 io7 클라우드 브로커에서 받아요. 장치·필드 약속은 [MQTT.md](../MQTT.md)를 봐요.
 Node 기본 `http` 모듈만 쓰고, 외부 패키지는 `@anthropic-ai/sdk` 하나예요.
 
 ---
@@ -107,12 +108,12 @@ npm run dev    # 로컬 개발 (.env 읽기 + 파일 바뀌면 자동 재시작)
 npm start      # 운영
 ```
 
-라즈베리파이에서는 루트에서 웹·앱과 함께 띄워요.
+EC2에서는 루트에서 웹·앱과 함께 띄워요.
 
 ```bash
-docker compose up -d --build
-curl -s localhost/api/health     # "keySet":true 이면 연결 완료
-docker compose logs -f api       # 대화마다 [chat] 로그와 토큰 사용량
+docker compose -f docker-compose.yml -f docker-compose.ec2.yml up -d --build
+curl -sk https://localhost/api/health   # "keySet":true 이면 AirChat 연결 완료
+docker compose logs -f api              # 대화마다 [chat] 로그와 토큰 사용량
 ```
 
 ## 비용 · 안정성 안전장치

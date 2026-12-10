@@ -80,7 +80,7 @@ cd IoT-Term-Project && codex      # Codex
 | `sensor/` | PMS7003·SCD41 테스트 펌웨어 + 대시보드 | ESP32에 `main.py`로 업로드 | [sensor/README.md](sensor/README.md) |
 | `shared/` | 웹·앱 공용 더미 데이터와 판정 규칙 | 직접 실행하지 않음 | — |
 | `e2e/` | E2E 테스트 (로봇이 관리자 웹·사용자 앱을 직접 눌러 보며 확인) | 루트에서 `npm run e2e` (`e2e:web`, `e2e:app`) | [e2e/README.md](e2e/README.md) |
-| `deploy/` | 라즈베리파이 배포 설정 (Dockerfile, nginx) | 아래 7번 참고 | — |
+| `deploy/` | EC2 배포 설정 (Dockerfile, nginx) | 아래 7번 참고 | — |
 
 > 실행하지 않고 화면만 보고 싶으면 공유된 배포 주소로 접속해요. `/`는 관리자 웹, `/app/`은 앱이에요.
 
@@ -88,7 +88,7 @@ cd IoT-Term-Project && codex      # Codex
 
 ## 2. 작업 흐름 (브랜치 → PR → 머지)
 
-`main`은 **항상 동작하는 상태**로 유지해요. 라즈베리파이는 `main`만 받아서 배포해요.
+`main`은 **항상 동작하는 상태**로 유지해요. EC2는 `main`만 받아서 배포해요.
 그래서 `main`에 바로 push하지 않고, **기능마다 브랜치를 만들어 PR로 합쳐요.**
 PR은 **CI(자동 검사) 통과 + 저장소 주인(@chanyoungjoo) 승인**이 있어야 머지돼요.
 
@@ -138,11 +138,11 @@ docs(pm_predict): README 정리
 | 하지 말 것 | 이유 |
 |---|---|
 | `.env`, API 키 커밋 | `server/.env`에 Claude API 키가 있어요. 깃에 올라가면 누구나 쓸 수 있어요. 형식은 `server/.env.example`을 참고해요 |
-| `main`에 바로 push | 라즈베리파이 배포가 깨질 수 있어요 |
+| `main`에 바로 push | EC2 배포가 깨질 수 있어요 |
 | `git add .` | 다른 폴더의 임시 파일, 데이터셋, 로그가 같이 올라갈 수 있어요. 작업한 폴더만 지정해요 |
 | 데이터셋·결과물 커밋 | `pm_predict/iot_dataSet/`, `outputs/`는 용량이 커서 깃에서 제외돼 있어요 |
 | 커밋하지 않고 브랜치 바꾸기 | 수정한 파일이 다른 브랜치 버전으로 바뀌거나 지워질 수 있어요. **바꾸기 전에 항상 `git status`** |
-| 상의 없이 패키지 추가·`npm audit fix` | 버전이 바뀌면 다른 사람 환경이나 라즈베리파이 빌드가 깨질 수 있어요 |
+| 상의 없이 패키지 추가·`npm audit fix` | 버전이 바뀌면 다른 사람 환경이나 EC2 빌드가 깨질 수 있어요 |
 
 ---
 
@@ -252,15 +252,16 @@ cd .. && npm run e2e
 
 ---
 
-## 7. 라즈베리파이 배포 (담당자)
+## 7. EC2 배포 (담당자)
 
-라즈베리파이는 **`main`만** 받아서 배포해요. PR이 머지된 뒤에 담당자가 실행해요.
+웹·앱·API 서버는 **EC2**에서 돌아요. EC2는 **`main`만** 받아서 배포해요. PR이 머지된 뒤에 담당자가 실행해요.
 
 ```bash
 cd ~/airclass
 git pull origin main
-docker compose up -d --build        # 웹(/) · 앱(/app/) · AirChat(/api/)
-curl -s localhost/api/health        # "keySet":true면 AirChat 연결 완료
+docker compose -f docker-compose.yml -f docker-compose.ec2.yml up -d --build   # 웹(/) · 앱(/app/) · API(/api/), HTTPS
+curl -sk https://localhost/api/health                                            # "ok":true면 API 서버 동작
 ```
 
-처음 설치와 공개 주소 설정은 [PROJECT.md](PROJECT.md)의 **라즈베리파이 배포**를 참고해요.
+처음 설치(io7 클라우드, HTTPS 인증서, 보안그룹)는 [PROJECT.md](PROJECT.md)의 **배포**를 참고해요.
+학교 라즈베리파이에는 웹·앱을 올리지 않아요. io7 엣지(브로커·게이트웨이)와 io7app(자동 제어)만 돌려요.
