@@ -13,7 +13,7 @@ AirClass 장치들이 주고받는 MQTT 토픽, 장치 ID, 필드 이름을 정�
 
 ```
                   학교 라즈베리파이 (io7 엣지)                EC2 (No-IP 도메인)
-[ESP32 × 5] ──▶ ┌─────────────────────────┐   evt ▶   ┌──────────────────────────────┐
+[ESP32 × 4] ──▶ ┌─────────────────────────┐   evt ▶   ┌──────────────────────────────┐
   (라파 내부 IP)  │ 로컬 브로커               │ ────────▶ │ io7 클라우드 브로커 · InfluxDB  │
             ◀── │ io7app (자동 제어: 팬)     │ ◀──────── │        ▲ 내부 접속             │
                  │ 게이트웨이                │   ◀ cmd   │ AirClass API 서버 (/api/*)    │
@@ -25,15 +25,14 @@ AirClass 장치들이 주고받는 MQTT 토픽, 장치 ID, 필드 이름을 정�
 - **학교 라파:** 장치가 붙는 로컬 브로커, io7app 자동 제어, EC2로 올려 주는 게이트웨이. 인터넷이 끊겨도 자동 제어는 계속돼요.
 - **EC2:** io7 클라우드 브로커, API 서버, 웹·앱. API 서버는 같은 EC2의 브로커에 내부로 접속해요.
 - 게이트웨이가 이벤트(`evt`)는 EC2로 올리고, 명령(`cmd`)은 라파로 내려 줘요. 연결은 **라파 → EC2 방향**으로 맺어요 (학교 방화벽 안에서도 됨).
-- **보드 하나 = 장치 ID 하나**예요. 센서마다 보드를 따로 써서, 한 장치가 끊겨도 나머지는 계속 동작해요.
+- **보드 하나 = 장치 ID 하나**예요. 실내 센서(PMS7003 + SCD41)는 보드 하나(`indoor`)에 같이 달고, 나머지는 장치마다 보드를 따로 써요. 한 장치가 끊겨도 나머지는 계속 동작해요.
 
 ## 2. 장치 목록
 
 | 장치 ID | 부품 | 위치 | 보내는 것 | 받는 것 |
 |---|---|---|---|---|
 | `outdoorpm` | PMS7003 | 미니어처 바깥 | 실외 PM2.5·PM10 | 없음 |
-| `indoorpm` | PMS7003 | 교실 안 | 실내 PM2.5·PM10 | 없음 |
-| `indoorco2` | SCD41 | 교실 안 | 실내 CO₂·온도·습도 | 없음 |
+| `indoor` | PMS7003 + SCD41 | 교실 안 | 실내 PM2.5·PM10·CO₂·온도·습도 | 없음 |
 | `window` | 서보 + 리드 스위치(선택) | 창문 | 창문 상태 | 열기·닫기 명령 |
 | `purifier` | 릴레이 + 팬 | 교실 안 | 팬 상태 | 켜기·끄기 명령 |
 
@@ -57,10 +56,12 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 | 토픽 | 페이로드 예시 | 필드 |
 |---|---|---|
 | `iot3/outdoorpm/evt/status/fmt/json` | `{"d": {"pm25": 41, "pm10": 60}}` | `pm25`, `pm10` (㎍/㎥) |
-| `iot3/indoorpm/evt/status/fmt/json` | `{"d": {"pm25": 18, "pm10": 25}}` | `pm25`, `pm10` (㎍/㎥) |
-| `iot3/indoorco2/evt/status/fmt/json` | `{"d": {"co2": 820, "temperature": 23.5, "humidity": 46}}` | `co2` (ppm), `temperature` (℃), `humidity` (%) |
+| `iot3/indoor/evt/status/fmt/json` | `{"d": {"pm25": 18, "pm10": 25, "co2": 820, "temperature": 23.5, "humidity": 46.2}}` | `pm25`, `pm10` (㎍/㎥), `co2` (ppm), `temperature` (℃), `humidity` (%) |
 | `iot3/window/evt/status/fmt/json` | `{"d": {"open": 0, "sensed": 0}}` | `open` (1 열림 / 0 닫힘), `sensed` (1 리드 스위치로 확인 / 0 서보 출력 기준) |
 | `iot3/purifier/evt/status/fmt/json` | `{"d": {"power": 1}}` | `power` (1 켜짐 / 0 꺼짐) |
+
+- `indoor`는 센서 하나가 값을 못 읽으면 **그 센서의 필드만 빼고** 보내요 (예: SCD41이 끊기면 `{"d": {"pm25": 18, "pm10": 25}}`). 예전 값을 반복해서 보내지 않아요.
+- PMS7003은 켠 뒤 30초 예열 동안 값을 보내지 않아서, 그동안 `indoor`는 CO₂·온도·습도만 보내요.
 
 ## 5. 명령 (브로커 → 장치)
 
@@ -89,10 +90,10 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 | 장치·필드 | `/api/live` 위치 | 변환 |
 |---|---|---|
 | `outdoorpm.pm25` | `outdoor.sensor.pm25` | 그대로 |
-| `indoorpm.pm25` | `room.sensor.pm25` | 그대로 |
-| `indoorco2.co2` | `room.sensor.co2` | 그대로 |
-| `indoorco2.temperature` | `room.sensor.temperature` | 그대로 |
-| `indoorco2.humidity` | `room.sensor.humidity` | 그대로 |
+| `indoor.pm25` | `room.sensor.pm25` | 그대로 |
+| `indoor.co2` | `room.sensor.co2` | 그대로 |
+| `indoor.temperature` | `room.sensor.temperature` | 그대로 |
+| `indoor.humidity` | `room.sensor.humidity` | 그대로 |
 | `window.open` | `window.open` | `1` → `true`, `0` → `false` |
 | `purifier.power` | `purifier.power` | `1` → `true`, `0` → `false` |
 | (공공 API) | `outdoor.api`, `outdoor.weather` | `server/src/outdoor.js` |
@@ -101,13 +102,15 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 
 | 끊긴 장치 | 화면 데이터 |
 |---|---|
-| `indoorpm` | `room.sensor.pm25`만 `null` |
-| `indoorco2` | `room.sensor.co2`, `temperature`, `humidity`가 `null` |
+| `indoor` 전체 | `room.sensor.pm25`, `co2`, `temperature`, `humidity`가 `null` |
+| `indoor`의 `pm25`만 15초 동안 안 옴 (PMS7003 끊김) | `room.sensor.pm25`만 `null` |
+| `indoor`의 `co2`만 15초 동안 안 옴 (SCD41 끊김) | `room.sensor.co2`, `temperature`, `humidity`가 `null` |
 | `outdoorpm` | `outdoor.sensor`가 `null` (판정은 공공 API 값으로 대신) |
 | `window` | `window.online: false` (화면은 "센서 미연결", 버튼 비활성) |
 | `purifier` | `purifier.online: false` (화면은 "센서 미연결", 버튼 비활성) |
 | 한 번도 받은 적 없음 | 해당 값·장치 전체 `null` |
 
+- `indoor`는 센서 두 개가 한 장치라서, 서버는 장치가 아니라 **필드마다 마지막으로 받은 시각**으로 끊김을 판단해요.
 - `shared/live.js`의 `isLivePayload`·`liveView`와 웹·앱 화면은 **값 하나만 `null`인 경우**도 처리해야 해요 (예: `pm25`는 숫자, `co2`는 `null`).
 
 ## 8. 자동 제어 규칙 원칙 (io7app)
@@ -153,6 +156,8 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 
 **센서**
 - PMS7003: UART, SCD41: I2C. 단독 테스트 코드는 `sensor_test/`에 있어요.
+- 펌웨어는 `sensor/pms_device.py` 하나로 `indoor`(PMS7003 + SCD41)와 `outdoorpm`(PMS7003, `USE_SCD41 = False`)을 함께 써요.
+- `indoor` 배선: PMS7003 VCC 5V(VIN)·TX GPIO17·RX GPIO16, SCD41 VCC 3.3V·SDA GPIO21·SCL GPIO22 (`sensor/CLAUDE.md`).
 
 ## 10. 테스트 명령
 
@@ -167,11 +172,13 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 mosquitto_sub -v -t 'iot3/#'
 
 # 실내: 정상
-mosquitto_pub -t iot3/indoorpm/evt/status/fmt/json  -m '{"d":{"pm25":12,"pm10":20}}'
-mosquitto_pub -t iot3/indoorco2/evt/status/fmt/json -m '{"d":{"co2":620,"temperature":23.5,"humidity":46}}'
+mosquitto_pub -t iot3/indoor/evt/status/fmt/json -m '{"d":{"pm25":12,"pm10":20,"co2":620,"temperature":23.5,"humidity":46}}'
 
 # 실내: CO₂ 높음
-mosquitto_pub -t iot3/indoorco2/evt/status/fmt/json -m '{"d":{"co2":1250,"temperature":24,"humidity":45}}'
+mosquitto_pub -t iot3/indoor/evt/status/fmt/json -m '{"d":{"pm25":12,"pm10":20,"co2":1250,"temperature":24,"humidity":45}}'
+
+# 실내: SCD41만 끊김 (CO₂·온습도 없이 보냄)
+mosquitto_pub -t iot3/indoor/evt/status/fmt/json -m '{"d":{"pm25":12,"pm10":20}}'
 
 # 실외: 미세먼지 나쁨
 mosquitto_pub -t iot3/outdoorpm/evt/status/fmt/json -m '{"d":{"pm25":58,"pm10":80}}'

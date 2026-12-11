@@ -55,7 +55,7 @@ AirClass는 **실내 값과 실외 값을 함께 판단**해 지금 해야 할 �
 
 ```mermaid
 flowchart LR
-    S["📟 센서 노드 ×3<br/>실외 PM · 실내 PM · CO₂"] --> PI
+    S["📟 센서 노드 ×2<br/>실외 PM · 실내 PM + CO₂"] --> PI
     subgraph PI["🍓 학교 라즈베리파이 (io7 엣지)"]
         BR["로컬 브로커"]
         RULE["io7app<br/>자동 제어"]
