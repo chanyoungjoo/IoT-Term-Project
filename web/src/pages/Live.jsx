@@ -33,10 +33,12 @@ export default function Live() {
   }
 
   const { room, sensor, outdoor, purifier, window: win } = v
-  // 실내 센서 미연결(null)이면 숫자 대신 '-'와 '센서 미연결'
-  const pmBad = sensor && sensor.pm25 >= THRESHOLDS.indoorPm25Bad
-  const co2High = sensor && sensor.co2 >= THRESHOLDS.co2High
+  // 실내 센서 미연결(sensor=null)이면 '센서 미연결', 센서 하나만 고장(값 하나만 null)이면 그 칸만 '데이터 없음'
+  const has = (k) => sensor?.[k] != null
+  const pmBad = has('pm25') && sensor.pm25 >= THRESHOLDS.indoorPm25Bad
+  const co2High = has('co2') && sensor.co2 >= THRESHOLDS.co2High
   const NO = '센서 미연결'
+  const subOf = (k, text) => (!sensor ? NO : has(k) ? text : '데이터 없음')
   const at = (iso) => (kstTime(iso) ? ` (${kstTime(iso)})` : '')
 
   return (
@@ -52,12 +54,14 @@ export default function Live() {
       )}
 
       <div className="stats-row stats-4">
-        <Stat label="실내 PM2.5" value={sensor ? sensor.pm25 : '-'} unit={sensor && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
-          sub={sensor ? `기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만` : NO} />
-        <Stat label="실내 CO₂" value={sensor ? fmt(sensor.co2) : '-'} unit={sensor && 'ppm'} tone={co2High ? 'warn' : undefined}
-          sub={sensor ? `기준 ${fmt(THRESHOLDS.co2High)}ppm 미만` : NO} />
-        <Stat label="온도" value={sensor ? sensor.temperature.toFixed(1) : '-'} unit={sensor && '°C'} sub={sensor ? `적정 ${THRESHOLDS.comfortTemp.join('~')}°C` : NO} />
-        <Stat label="습도" value={sensor ? sensor.humidity : '-'} unit={sensor && '%'} sub={sensor ? `적정 ${THRESHOLDS.comfortHumidity.join('~')}%` : NO} />
+        <Stat label="실내 PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit={has('pm25') && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
+          sub={subOf('pm25', `기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만`)} />
+        <Stat label="실내 CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit={has('co2') && 'ppm'} tone={co2High ? 'warn' : undefined}
+          sub={subOf('co2', `기준 ${fmt(THRESHOLDS.co2High)}ppm 미만`)} />
+        <Stat label="온도" value={has('temperature') ? sensor.temperature.toFixed(1) : '-'} unit={has('temperature') && '°C'}
+          sub={subOf('temperature', `적정 ${THRESHOLDS.comfortTemp.join('~')}°C`)} />
+        <Stat label="습도" value={has('humidity') ? sensor.humidity : '-'} unit={has('humidity') && '%'}
+          sub={subOf('humidity', `적정 ${THRESHOLDS.comfortHumidity.join('~')}%`)} />
       </div>
 
       <div className="live-grid">

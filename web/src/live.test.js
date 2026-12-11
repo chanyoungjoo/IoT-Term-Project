@@ -52,6 +52,17 @@ assert.equal(nv.outState, 'bad')
 // 실내 센서가 없으면 끊김 판단은 수신 시각 기준
 assert.equal(liveFreshness({ data: noIndoor, lastReceivedAt: Date.now() }).status, 'ok')
 
+// 3-2-1) 센서 하나만 고장(예: PMS7003만 연결): 그 값만 null이어도 받고, 있는 값으로만 판정한다 (MQTT.md 6번 7항·8번)
+const pmOnly = (pm25) => ({ ...sample, room: { ...sample.room, sensor: { ...sample.room.sensor, pm25, co2: null, temperature: null, humidity: null } }, window: { ...sample.window, open: false } })
+assert.ok(isLivePayload(pmOnly(12)), '값 하나만 null인 응답도 받아야 해요')
+const { co2: _drop, ...noCo2Key } = sample.room.sensor
+assert.equal(isLivePayload({ ...sample, room: { ...sample.room, sensor: noCo2Key } }), false) // 빠진 것(undefined)은 여전히 거부
+const pv = liveView(pmOnly(50))
+assert.equal(pv.judge.level, 'bad') // PM2.5 50 ≥ 35 → 경고
+assert.equal(pv.decision.rule, 1) // 공기청정기 가동
+assert.equal(liveView(pmOnly(12)).judge.level, 'ok') // CO₂ 값이 없으면 CO₂ 규칙은 쉰다
+assert.equal(liveView(pmOnly(12)).windowRec, null) // CO₂를 모르면 창문 열기 추천도 하지 않는다
+
 // 3-3) 표시용 글자: 강수형태, 날씨 한 줄, 측정 중단 Flag, 한국 시간
 assert.equal(rainText(0), '강수 없음')
 assert.equal(rainText(6), '빗방울눈날림')
