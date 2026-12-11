@@ -9,12 +9,18 @@
 #   PMS7003 인터페이스 보드: VCC -> 5V(VIN), GND -> GND, TX -> GPIO17, RX -> GPIO16, SET/RESET -> 연결 안 함
 #   SCD41 모듈: VCC -> 3.3V, GND -> GND, SDA -> GPIO21, SCL -> GPIO22
 # 터미널 출력 (sensor/dashboard.html 형식): PM,<pm1>,<pm25>,<pm10> / CO2,<ppm>,<온도>,<습도>
-from machine import UART, I2C, Pin
+from machine import UART, I2C, Pin, PWM
 import json
 import time
 
 USE_IO7 = False       # True로 바꾸면 Wi-Fi + io7 전송
 USE_SCD41 = True      # SCD41이 없는 보드(실외)는 False
+USE_WINDOW = False    # 자석 센서와 서보가 연결된 보드는 True
+PIN_REED = 15
+PIN_SERVO = 18
+CLOSED_PULSE_US = 1000
+OPEN_PULSE_US = 2000
+REED_DEBOUNCE_MS = 20
 PRINT_MS = 2000       # USE_IO7 = False일 때 PM 출력 주기
 STALE_MS = 10000      # 이 시간 동안 새 값이 없으면 그 센서 값은 없는 것으로 본다
 
@@ -102,6 +108,12 @@ def fresh(at, now):
     return at is not None and time.ticks_diff(now, at) <= STALE_MS
 
 
+def move_servo(open_value):
+    pulse_us = OPEN_PULSE_US if open_value else CLOSED_PULSE_US
+    servo.duty_u16(round(pulse_us * 65535 / 20000))  # 50Hz
+    print('WINDOW,%d' % open_value)
+
+
 # ---------- 시작 ----------
 uart = UART(UART_ID, baudrate=9600, rx=PIN_RX, tx=PIN_TX, timeout=0)
 i2c = I2C(0, sda=Pin(PIN_SDA), scl=Pin(PIN_SCL), freq=100000) if USE_SCD41 else None
@@ -128,9 +140,16 @@ pm = None              # PMS7003 (pm1, pm25, pm10)
 pmAt = None
 co2 = None             # SCD41 (ppm, 온도, 습도)
 co2At = None
-lastOut = time.ticks_ms() - interval
+lastOut = time.ticks_add(time.ticks_ms(), -interval)
 lastPoll = time.ticks_ms()
 lastScdTry = time.ticks_ms()
+
+if USE_WINDOW:
+    reed = Pin(PIN_REED, Pin.IN, Pin.PULL_UP)
+    servo = PWM(Pin(PIN_SERVO), freq=50, duty_u16=0)
+    window_open = candidate = reed.value()
+    candidate_since = time.ticks_ms()
+    move_servo(window_open)
 
 while True:
     if device and not device.loop():  # GPIO0 버튼을 누르면 False -> REPL로 빠진다
@@ -147,6 +166,16 @@ while True:
                 pmAt = time.ticks_ms()
 
     now = time.ticks_ms()
+    window_changed = False
+    if USE_WINDOW:
+        current = reed.value()
+        if current != candidate:
+            candidate = current
+            candidate_since = now
+        if candidate != window_open and time.ticks_diff(now, candidate_since) >= REED_DEBOUNCE_MS:
+            window_open = candidate
+            move_servo(window_open)
+            window_changed = True
 
     # SCD41: 1초마다 새 값이 있는지 보고, 있으면 읽어서 바로 출력
     if USE_SCD41 and time.ticks_diff(now, lastPoll) >= SCD_POLL_MS:
@@ -166,7 +195,7 @@ while True:
             scd_start()
 
     # 주기마다 PM 출력, io7 모드면 지금 있는 값만 모아 전송
-    if time.ticks_diff(now, lastOut) >= interval:
+    if time.ticks_diff(now, lastOut) >= interval or (device and window_changed):
         lastOut = now
         d = {}
         if fresh(pmAt, now):
@@ -180,6 +209,9 @@ while True:
             d['co2'] = co2[0]
             d['temperature'] = round(co2[1], 1)
             d['humidity'] = round(co2[2], 1)
+        if USE_WINDOW:
+            d['open'] = window_open
+            d['sensed'] = 1
         if device and d:
             device.publishEvent('status', json.dumps({'d': d}))
 
