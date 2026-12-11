@@ -155,9 +155,9 @@ airclass/
 - **EC2 (웹·앱·API):** `docker compose -f docker-compose.yml -f docker-compose.ec2.yml up -d --build` → `deploy/Dockerfile`이 웹 테스트·빌드 → 앱 웹 빌드 → nginx 이미지로 묶는다. `/`는 관리자 웹, `/app/`은 앱 웹 빌드, `/api/`는 API 서버.
 - **HTTPS:** No-IP 도메인으로 받은 인증서(`cert.crt`, `cert.key`)를 `CERT_DIR`(기본 `deploy/certs/`, 깃 제외)에 두면 `docker-compose.ec2.yml`이 nginx에 연결한다. 80은 443으로 넘긴다.
 - 라우팅 규칙은 `deploy/nginx.locations.conf` 한 곳에 있다 (HTTP용 `nginx.conf`, HTTPS용 `nginx.ec2.conf`가 같이 씀). 바꾸면 새로고침 처리(`try_files`)도 확인한다.
-- **API 서버:** `server/` → `api` 컨테이너(`deploy/api.Dockerfile`), nginx가 `/api/`를 프록시(분당 20회 제한). 같은 EC2의 io7 클라우드 브로커에는 `host.docker.internal`로 접속한다. 비밀값은 `server/.env`(깃 제외), 형식은 `server/.env.example`.
-- **EC2 보안그룹:** 80·443 공개, 8883(MQTT TLS, 학교 라파 게이트웨이용) 공개, 22·3000(io7 콘솔)·3003(Grafana)은 관리자 IP만, 1883은 닫는다.
-- **학교 라즈베리파이 (io7 엣지):** io7 edge 게이트웨이를 EC2의 io7 클라우드(No-IP 도메인, 8883 TLS)에 연결한다. io7app(자동 제어)도 여기서 돈다. ESP32는 라파의 **내부 IP**로 접속한다.
+- **API 서버:** `server/` → `api` 컨테이너(`deploy/api.Dockerfile`), nginx가 `/api/`를 프록시(분당 20회 제한, 5초마다 부르는 `/api/live`와 `/api/health`는 제한 없음). 같은 EC2의 io7 클라우드 브로커에는 `host.docker.internal`로 접속한다. 비밀값은 `server/.env`(깃 제외), 형식은 `server/.env.example`.
+- **EC2 보안그룹:** 80·443 공개, 1883(MQTT 평문, 학교 라파 게이트웨이용)은 학교 공인 IP·관리자 IP만, 22·3000(io7 콘솔)·3003(Grafana)은 관리자 IP만. 8883(TLS)은 쓰지 않는다.
+- **학교 라즈베리파이 (io7 엣지):** io7 edge 게이트웨이를 EC2의 io7 클라우드(No-IP 도메인, 1883)에 연결한다. io7app(자동 제어)도 여기서 돈다. ESP32는 라파의 **내부 IP**로 접속한다.
 - HTTPS 없이 로컬에서 확인할 때는 `docker compose up -d --build` (80번만).
 - 앱은 `remoteReply()`(airchat.js)로 서버에 묻고 실패하면 모의 엔진 `reply()`로 폴백한다. LLM은 제안(`propose_schedule`, `propose_rule`)만 하고, 시각 계산·카드 생성·등급 판단은 코드가 한다.
 

@@ -114,7 +114,7 @@ cd app && npm install && npx expo start   # Expo Go로 QR 스캔
 ### EC2 (웹 · 앱 · API 서버 · io7 클라우드)
 
 1. **io7 클라우드 설치:** [io7-platform-cloud](https://github.com/io7lab/io7-platform-cloud)의 `setup/` 스크립트로 설치해요 (기준 버전은 [IO7.md](IO7.md)). 설치할 때 정한 MQTT 계정과 콘솔 계정은 따로 적어 둬요.
-2. **HTTPS 인증서:** No-IP 도메인으로 Let's Encrypt 인증서를 받아요 (io7의 `get_letsencrypt_cert.sh`). 같은 인증서를 io7 MQTT(8883)와 우리 nginx(443)가 같이 써요. `cert.crt`, `cert.key`를 `deploy/certs/`(깃 제외)에 복사해요.
+2. **HTTPS 인증서:** No-IP 도메인으로 Let's Encrypt 인증서를 받아요 (io7의 `get_letsencrypt_cert.sh`). 이 인증서는 우리 nginx(443)가 써요. io7 MQTT는 1883 평문이라 인증서를 쓰지 않아요. `cert.crt`, `cert.key`를 `deploy/certs/`(깃 제외)에 복사해요.
 3. **웹 · 앱 · API 배포:**
 
 ```bash
@@ -124,7 +124,7 @@ docker compose -f docker-compose.yml -f docker-compose.ec2.yml up -d --build
 curl -sk https://localhost/api/health
 ```
 
-4. **보안그룹:** 80·443 공개, 8883(MQTT TLS) 공개, 22·3000(io7 콘솔)·3003(Grafana)은 관리자 IP만, 1883은 닫기.
+4. **보안그룹:** 80·443 공개, 1883(MQTT)은 학교 공인 IP·관리자 IP만, 22·3000(io7 콘솔)·3003(Grafana)은 관리자 IP만, 8883은 닫기.
 
 업데이트할 때는 `git pull` 후 3번의 `docker compose` 명령만 다시 실행하면 돼요.
 
@@ -133,7 +133,7 @@ curl -sk https://localhost/api/health
 
 ### 학교 라즈베리파이 (io7 엣지)
 
-- io7 edge가 설치돼 있어요. 게이트웨이를 EC2의 io7 클라우드(No-IP 도메인, 8883)에 연결해요.
+- io7 edge가 설치돼 있어요. 게이트웨이를 EC2의 io7 클라우드(No-IP 도메인, 1883)에 연결해요.
 - io7app(자동 제어)을 여기서 돌려요. 인터넷이 끊겨도 자동 제어는 계속돼요.
 - ESP32는 라파의 **내부 IP**로 접속해요. 라파 내부 IP는 바뀌지 않게 고정해 둬요.
 
