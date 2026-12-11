@@ -107,7 +107,7 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 | `purifier` | `purifier.online: false` (화면은 "센서 미연결", 버튼 비활성) |
 | 한 번도 받은 적 없음 | 해당 값·장치 전체 `null` |
 
-- `indoor`가 필드를 빼고 보내면(6번 7항) 서버는 그 필드만 `null`로 보내요. `shared/live.js`의 `isLivePayload`·`liveView`와 웹·앱 화면은 **값 하나만 `null`인 경우**도 처리해야 해요 (예: `pm25`는 숫자, `co2`는 `null`). *(아직 미처리: 지금 `isLivePayload`는 이런 응답을 거부해요)*
+- `indoor`가 필드를 빼고 보내면(6번 7항) 서버는 그 필드만 `null`로 보내요. `shared/live.js`의 `isLivePayload`·`liveView`와 웹·앱 화면은 **값 하나만 `null`인 경우**도 처리해야 해요 (예: `pm25`는 숫자, `co2`는 `null`).
 - 서버 접속 정보는 `server/.env`의 `MQTT_URL`(EC2 컨테이너에서 `mqtt://host.docker.internal:1883`), `MQTT_USER`, `MQTT_PASS`(서버 전용 앱 계정, `app1`과 다른 ID)예요.
 
 ## 8. 자동 제어 규칙 원칙 (io7app)

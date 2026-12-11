@@ -29,6 +29,12 @@ function outdoorOnly() {
   }
 }
 
+// 센서 하나만 연결(PMS7003만): PM2.5만 숫자, CO₂·온습도는 null (MQTT.md 6번 7항)
+function pmOnly() {
+  const p = payload({ pm25: 17 })
+  return { ...p, room: { ...p.room, sensor: { ...p.room.sensor, co2: null, temperature: null, humidity: null } } }
+}
+
 // /api/live 응답을 바꿔 끼운다. body가 함수면 요청마다 새로 만든다.
 async function serveLive(page, body) {
   await page.route('**/api/live', (r) => r.fulfill({ json: typeof body === 'function' ? body() : body }))
@@ -99,6 +105,15 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByRole('alert')).toHaveCount(0) // 실내 측정 시각이 없어도 수신 시각 기준으로 '끊김' 아님
   })
 
+  test('센서 하나만 연결: 받은 값은 보이고, 없는 값만 "데이터 없음"', async ({ page }) => {
+    await serveLive(page, pmOnly)
+    await webLive(page)
+    await expect(page.locator('.stat', { hasText: '실내 PM2.5' })).toContainText('17')
+    await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('데이터 없음')
+    await expect(page.locator('.stat', { hasText: '온도' })).toContainText('데이터 없음')
+    await expect(page.getByRole('heading', { name: '데이터 없음' })).toHaveCount(0) // 응답 전체를 버리지 않는다
+  })
+
   test('1분 넘게 새 값이 없으면 끊김을 알린다', async ({ page }) => {
     await serveLive(page, () => payload({ agoMs: 3 * 60_000 }))
     await webLive(page)
@@ -150,6 +165,14 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(page.getByText('3.7°C · 습도 92% · 비', { exact: false }).filter({ visible: true }).first()).toBeVisible()
     await expect(v('센서 미연결')).toBeVisible()
     await expect(page.getByRole('button', { name: '창문 열기' })).toBeDisabled()
+  })
+
+  test('센서 하나만 연결: PM2.5는 보이고 CO₂는 "데이터 없음"', async ({ page }) => {
+    await serveLive(page, pmOnly)
+    await appLogin(page)
+    const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
+    await expect(v('17')).toBeVisible()
+    await expect(v('데이터 없음')).toBeVisible()
   })
 
   test('시연 데이터로 돌아오면 탭과 시연 전환이 다시 보인다', async ({ page }) => {
