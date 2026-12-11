@@ -156,7 +156,7 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 
 **센서**
 - PMS7003: UART, SCD41: I2C. 단독 테스트 코드는 `sensor_test/`에 있어요.
-- 펌웨어는 `sensor/pms_device.py` 하나로 `indoor`(PMS7003 + SCD41)와 `outdoorpm`(PMS7003, `USE_SCD41 = False`)을 함께 써요.
+- 펌웨어는 `sensor/air_device.py` 하나로 `indoor`(PMS7003 + SCD41)와 `outdoorpm`(PMS7003, `USE_SCD41 = False`)을 함께 써요.
 - `indoor` 배선: PMS7003 VCC 5V(VIN)·TX GPIO17·RX GPIO16, SCD41 VCC 3.3V·SDA GPIO21·SCL GPIO22 (`sensor/CLAUDE.md`).
 
 ## 10. 테스트 명령
