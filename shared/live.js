@@ -5,6 +5,7 @@
 // {
 //   room:     { id, name, floor, teacher,
 //               sensor: { pm25, co2, temperature, humidity, measuredAt } | null },                 // dummyData.rooms[n]
+//               (센서 하나만 고장이면 그 값만 null — 예: PMS7003만 있으면 co2·temperature·humidity가 null)
 //   outdoor:  { sensor: { pm25, humidity, online, measuredAt } | null,                            // dummyData.outdoor.sensor
 //               api: { pm25, pm10, pm25Flag, pm10Flag, station, measuredAt, ageMinutes } | null, // dummyData.outdoor.api
 //               weather: { temperature, humidity, windSpeed, windDir, rain1h, rainType, observedAt } | null }, // dummyData.outdoor.weather
@@ -30,7 +31,7 @@ export function isLivePayload(x) {
   const nullOr = (v, check) => v === null || (v != null && check(v)); // null(미연결)은 통과, 값이 있으면 타입 검사
   return Boolean(
     x && x.room && typeof x.room.id === 'string' && typeof x.room.name === 'string' &&
-    nullOr(s, () => ['pm25', 'co2', 'temperature', 'humidity'].every((k) => typeof s[k] === 'number')) &&
+    nullOr(s, () => ['pm25', 'co2', 'temperature', 'humidity'].every((k) => s[k] === null || typeof s[k] === 'number')) && // 값 하나만 null(그 센서 고장)도 받는다. 빠진 것(undefined)은 거부
     x.outdoor && 'sensor' in x.outdoor && 'api' in x.outdoor &&
     nullOr(x.purifier, (p) => typeof p.power === 'boolean') &&
     nullOr(x.window, (w) => typeof w.open === 'boolean'),

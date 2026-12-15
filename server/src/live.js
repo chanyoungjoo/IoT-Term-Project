@@ -1,27 +1,49 @@
 // GET /api/live : 웹·앱 라이브 모드가 5초마다 받아 가는 값. 형태는 shared/live.js 상단 주석을 따른다.
-// 지금은 실외 공공 API(outdoor.js 캐시)만 실제 값이고, MQTT로 받을 값(실내 센서·팬·창문·실외 센서)은 null이다.
-// MQTT를 연결하면 아래 read* 함수만 최신 값을 돌려주게 바꾸면 된다.
+// 실외 공공 API는 outdoor.js 캐시, 장치 값은 mqtt.js가 기억한 마지막 값을 MQTT.md 7번 매핑대로 바꿔서 쓴다.
 import { getOutdoor } from './outdoor.js';
+import { getLast, isFresh } from './mqtt.js';
 
 // 교실 정보 (고정값). TODO: io7 장치 등록 정보나 설정 파일에서 읽도록 바꿀 위치
 const ROOM = { id: 'mini-1', name: '미니어처 교실', floor: '1', teacher: null };
 
-// ── MQTT 연결 전 자리 (null = 센서 미연결) ──
-// TODO(MQTT): 실내 센서 최신 값 { pm25, co2, temperature, humidity, measuredAt }
-export const readRoomSensor = () => null;
-// TODO(MQTT): 실외 센서 최신 값 { pm25, humidity, online, measuredAt }
-export const readOutdoorSensor = () => null;
-// TODO(MQTT): 공기청정기 상태 { id, roomId, online, power, mode, speed, filterLife, lastAction }
-export const readPurifier = () => null;
-// TODO(MQTT): 창문 상태 { id, roomId, online, open, lastAction }
-export const readWindow = () => null;
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null); // 없는 값은 추측하지 않고 null
+const iso = (t) => new Date(t).toISOString();
 
-export async function getLive() {
+// 실내 센서(indoor): 15초 넘게 소식이 없으면 null
+export function readRoomSensor(now = Date.now()) {
+  const e = getLast('indoor');
+  if (!isFresh(e, now)) return null;
+  const { d } = e;
+  return { pm25: num(d.pm25), co2: num(d.co2), temperature: num(d.temperature), humidity: num(d.humidity), measuredAt: iso(e.at) };
+}
+
+// 실외 센서(outdoorpm): 끊기면 null → 판정은 공공 API 값으로 대신 (rules.js pickOutdoorPm)
+export function readOutdoorSensor(now = Date.now()) {
+  const e = getLast('outdoorpm');
+  if (!isFresh(e, now)) return null;
+  return { pm25: num(e.d.pm25), humidity: null, online: true, measuredAt: iso(e.at) }; // outdoorpm은 습도를 보내지 않음
+}
+
+// 공기청정기(purifier): 받은 적 없으면 null, 끊기면 마지막 값 + online:false
+export function readPurifier(now = Date.now()) {
+  const e = getLast('purifier');
+  if (!e) return null;
+  return { id: 'purifier', roomId: ROOM.id, online: isFresh(e, now), power: e.d.power === 1, mode: null, speed: null, filterLife: null, lastAction: null };
+}
+
+// 창문(window): 받은 적 없으면 null, 끊기면 마지막 값 + online:false
+export function readWindow(now = Date.now()) {
+  const e = getLast('window');
+  if (!e) return null;
+  return { id: 'window', roomId: ROOM.id, online: isFresh(e, now), open: e.d.open === 1, lastAction: null };
+}
+
+export async function getLive(now = Date.now()) {
   const { api, weather } = await getOutdoor(); // 캐시를 쓰므로 5초마다 불려도 공공 API는 캐시 시간에 한 번만 호출
   return {
-    room: { ...ROOM, sensor: readRoomSensor() },
-    outdoor: { sensor: readOutdoorSensor(), api, weather },
-    purifier: readPurifier(),
-    window: readWindow(),
+    room: { ...ROOM, sensor: readRoomSensor(now) },
+    outdoor: { sensor: readOutdoorSensor(now), api, weather },
+    purifier: readPurifier(now),
+    window: readWindow(now),
   };
 }

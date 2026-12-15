@@ -38,11 +38,14 @@ function HomeBody({ live }) {
   // 라이브 모드에서 실내 센서 미연결이면 sensor·decision이 null → 히어로는 기본(정상) 색, 숫자는 '-'
   const rule = decision?.rule ?? 5;
   const hero = HERO[rule];
-  const co2Lv = sensor?.co2 >= THRESHOLDS.co2High ? 'warn' : 'ok';
-  const pmLv = sensor?.pm25 >= THRESHOLDS.indoorPm25Bad ? 'bad' : 'ok';
-  const tempOk = sensor && inRange(sensor.temperature, THRESHOLDS.comfortTemp);
-  const humOk = sensor && inRange(sensor.humidity, THRESHOLDS.comfortHumidity);
+  // 센서 하나만 고장(값 하나만 null)이면 그 칸만 '데이터 없음', 실내 센서 전체 미연결이면 '센서 미연결'
+  const has = (k) => sensor?.[k] != null;
+  const co2Lv = has('co2') && sensor.co2 >= THRESHOLDS.co2High ? 'warn' : 'ok';
+  const pmLv = has('pm25') && sensor.pm25 >= THRESHOLDS.indoorPm25Bad ? 'bad' : 'ok';
+  const tempOk = has('temperature') && inRange(sensor.temperature, THRESHOLDS.comfortTemp);
+  const humOk = has('humidity') && inRange(sensor.humidity, THRESHOLDS.comfortHumidity);
   const NO = '센서 미연결';
+  const noText = sensor ? '데이터 없음' : NO;
   const title = decision ? decision.title : '실내 센서 연결을\n기다리는 중이에요';
   const message = decision ? decision.message : '실내 센서가 연결되면 공기 상태를 판단해 알려 드려요.';
   const myRooms = currentTeacher.roomIds;
@@ -79,8 +82,8 @@ function HomeBody({ live }) {
 
         {/* 숫자 카드(같은 폭) · 창문 그림 · 숫자 카드. 카드 폭이 같아서 숫자 길이가 달라져도 창문은 항상 가운데 */}
         <View style={s.compare}>
-          <HeroMetric hero={hero} label="실내 CO₂" value={sensor ? fmt(sensor.co2) : '-'} unit="ppm" bad={co2Lv === 'warn'}
-            status={!sensor ? NO : co2Lv === 'warn' ? '환기 필요' : '양호'} extra={sensor ? null : NO} />
+          <HeroMetric hero={hero} label="실내 CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit="ppm" bad={co2Lv === 'warn'}
+            status={!has('co2') ? noText : co2Lv === 'warn' ? '환기 필요' : '양호'} extra={has('co2') ? null : noText} />
           <WindowArt rule={rule} color={hero.fg} bg={hero.bg} />
           <HeroMetric hero={hero} label="실외 PM2.5" value={outPm ?? '-'} unit="㎍/㎥" bad={outState === 'bad'}
             status={outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'}
@@ -120,21 +123,21 @@ function HomeBody({ live }) {
         </FadeIn>
         <FadeIn delay={120}>
           <View style={s.row}>
-            <MetricCard icon={Cloud} label="CO₂" value={sensor ? fmt(sensor.co2) : '-'} unit="ppm" level={sensor ? co2Lv : 'none'}
-              levelText={!sensor ? NO : co2Lv === 'warn' ? '환기 필요' : '양호'} ratio={sensor ? sensor.co2 / (THRESHOLDS.co2High * 1.6) : 0}
+            <MetricCard icon={Cloud} label="CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit="ppm" level={has('co2') ? co2Lv : 'none'}
+              levelText={!has('co2') ? noText : co2Lv === 'warn' ? '환기 필요' : '양호'} ratio={has('co2') ? sensor.co2 / (THRESHOLDS.co2High * 1.6) : 0}
               mark={1 / 1.6} caption={`기준 ${fmt(THRESHOLDS.co2High)}ppm`} />
-            <MetricCard icon={MaskIcon} label="PM2.5" value={sensor ? sensor.pm25 : '-'} unit="㎍/㎥" level={sensor ? pmLv : 'none'}
-              levelText={!sensor ? NO : pmLv === 'bad' ? '나쁨' : '양호'} ratio={sensor ? sensor.pm25 / (THRESHOLDS.indoorPm25Bad * 1.6) : 0}
+            <MetricCard icon={MaskIcon} label="PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit="㎍/㎥" level={has('pm25') ? pmLv : 'none'}
+              levelText={!has('pm25') ? noText : pmLv === 'bad' ? '나쁨' : '양호'} ratio={has('pm25') ? sensor.pm25 / (THRESHOLDS.indoorPm25Bad * 1.6) : 0}
               mark={1 / 1.6} caption={`기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥`} />
           </View>
         </FadeIn>
         <FadeIn delay={190}>
           <View style={s.row}>
-            <MetricCard icon={Thermometer} label="온도" value={sensor ? sensor.temperature.toFixed(1) : '-'} unit="°C"
-              level={!sensor ? 'none' : tempOk ? 'ok' : 'warn'} levelText={!sensor ? NO : tempOk ? '양호' : '확인'} ratio={sensor ? sensor.temperature / 35 : 0}
+            <MetricCard icon={Thermometer} label="온도" value={has('temperature') ? sensor.temperature.toFixed(1) : '-'} unit="°C"
+              level={!has('temperature') ? 'none' : tempOk ? 'ok' : 'warn'} levelText={!has('temperature') ? noText : tempOk ? '양호' : '확인'} ratio={has('temperature') ? sensor.temperature / 35 : 0}
               caption={`적정 ${THRESHOLDS.comfortTemp.join('~')}°C`} />
-            <MetricCard icon={Droplet} label="습도" value={sensor ? sensor.humidity : '-'} unit="%"
-              level={!sensor ? 'none' : humOk ? 'ok' : 'warn'} levelText={!sensor ? NO : humOk ? '양호' : '확인'} ratio={sensor ? sensor.humidity / 100 : 0}
+            <MetricCard icon={Droplet} label="습도" value={has('humidity') ? sensor.humidity : '-'} unit="%"
+              level={!has('humidity') ? 'none' : humOk ? 'ok' : 'warn'} levelText={!has('humidity') ? noText : humOk ? '양호' : '확인'} ratio={has('humidity') ? sensor.humidity / 100 : 0}
               caption={`적정 ${THRESHOLDS.comfortHumidity.join('~')}%`} />
           </View>
         </FadeIn>
@@ -145,6 +148,7 @@ function HomeBody({ live }) {
             <CompareBar label="바깥" value={outPm} level={outState === 'bad' ? 'bad' : 'ok'} />
             <T size={13} color={C.textSub} style={{ marginTop: 10 }}>
               {!sensor ? '실내 센서가 연결되면 비교할 수 있어요.'
+                : !has('pm25') ? '교실 안 PM2.5 값을 아직 받지 못했어요.'
                 : outPm == null ? '바깥 값을 아직 받지 못했어요.'
                 : outPm > sensor.pm25 ? `바깥이 교실보다 ${outPm - sensor.pm25}㎍/㎥ 더 탁해요.`
                 : `교실이 바깥보다 ${sensor.pm25 - outPm}㎍/㎥ 더 탁해요.`}
