@@ -24,6 +24,7 @@ cd web && npm run lint && npm test && npm run build      # 웹
 cd app && npm run build:web                              # 앱 웹 빌드
 node --check server/src/index.js server/src/chat.js      # 서버 문법
 python3 -m py_compile pm_predict/*.py sensor/*.py        # 예측·센서 문법
+python3 -m unittest discover -s rule_engine              # Rule 엔진 테스트
 npm run e2e                                              # E2E (루트, 웹·앱 화면이나 규칙을 바꿨을 때. e2e:web / e2e:app / e2e:live 로 하나만)
 ```
 

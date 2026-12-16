@@ -10,6 +10,7 @@
 - [ ] `server/` AirChat 서버
 - [ ] `pm_predict/` 실외 PM2.5 예측
 - [ ] `sensor/` 센서 펌웨어
+- [ ] `rule_engine/` Rule 엔진 (라파 자동 제어)
 - [ ] 문서 · 설정 (`README`, `CLAUDE.md`, `.github/`, `deploy/` 등)
 
 ## 어떻게 확인했나요
