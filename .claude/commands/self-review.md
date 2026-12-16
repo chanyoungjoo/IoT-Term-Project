@@ -1,6 +1,6 @@
 ---
 description: PR을 올리기 전 셀프 리뷰 — 검사를 직접 돌리고, 프로젝트 체크리스트로 변경 내용을 리뷰
-allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), Bash(git rev-parse:*), Bash(git fetch:*), Bash(npm run lint:*), Bash(npm test:*), Bash(npm run build:*), Bash(npm run build:web:*), Bash(node --check:*), Bash(python3 -m py_compile:*), Bash(python -m py_compile:*), Bash(cd:*), Bash(ls:*)
+allowed-tools: Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git branch:*), Bash(git rev-parse:*), Bash(git fetch:*), Bash(npm run lint:*), Bash(npm test:*), Bash(npm run build:*), Bash(npm run build:web:*), Bash(node --check:*), Bash(python3 -m py_compile:*), Bash(python -m py_compile:*), Bash(python3 -m unittest:*), Bash(cd:*), Bash(ls:*)
 ---
 
 PR을 올리기 전에 지금 브랜치의 변경 내용을 리뷰해 줘. 코드는 고치지 말고 리뷰 결과만 보여 준다. $ARGUMENTS
@@ -18,6 +18,7 @@ PR을 올리기 전에 지금 브랜치의 변경 내용을 리뷰해 줘. 코�
 - `app/` 또는 `shared/` 변경 → `cd app && npm run build:web`
 - `server/` 변경 → `node --check`로 변경된 JS 파일 검사
 - `pm_predict/`, `sensor/` 변경 → `python3 -m py_compile`로 변경된 Python 파일 검사
+- `rule_engine/` 또는 `shared/rules.js` 변경 → `python3 -m unittest discover -s rule_engine`
 
 ## 3. 체크리스트 리뷰
 

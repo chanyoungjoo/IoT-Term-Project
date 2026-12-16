@@ -9,7 +9,7 @@
 - **EC2 = io7 클라우드 + 웹·앱·API 서버:** io7 클라우드 브로커(장치 등록·기록), nginx(관리자 웹·앱 웹 빌드, HTTPS), AirClass API 서버(`/api/*`). 공개 주소는 No-IP 도메인.
 - 장치 ID·토픽·필드 이름과 서버 매핑은 **`MQTT.md`**를 따른다.
 
-이 파일은 **팀 전체 공통 규칙**이다. 폴더별 세부 규칙은 각 폴더의 `CLAUDE.md`에 있다 (`web/`, `app/`, `server/`, `pm_predict/`, `sensor/`).
+이 파일은 **팀 전체 공통 규칙**이다. 폴더별 세부 규칙은 각 폴더의 `CLAUDE.md`에 있다 (`web/`, `app/`, `server/`, `pm_predict/`, `sensor/`, `rule_engine/`).
 하네스 전체 설명은 `HARNESS.md`에, io7 코드 패러다임(펌웨어·io7app)은 `IO7.md`에, MQTT 장치·토픽·메시지 약속은 `MQTT.md`에 있다.
 
 ## 폴더 구조
@@ -29,6 +29,7 @@ airclass/
 ├── e2e/            # E2E 테스트 (Playwright): 관리자 웹 + 사용자 앱(웹 빌드). 루트 package.json으로 실행
 ├── pm_predict/     # 실외 PM2.5 3시간 예측 (Python, pandas · scikit-learn)
 ├── sensor/         # 센서 펌웨어 (ESP32 MicroPython: PMS7003 · SCD41) + 테스트 대시보드
+├── rule_engine/    # Rule 엔진: 공기청정기 자동 제어 (Python io7app, 학교 라파에서 실행)
 └── deploy/         # EC2 배포 (Dockerfile, nginx 설정: HTTP·HTTPS)
 ```
 
@@ -123,7 +124,7 @@ airclass/
 
 | 규칙 | 조건 | 동작 |
 |---|---|---|
-| 1 | 실내 PM2.5 ≥ 35 | 공기청정기 ON (35 미만이면 OFF) |
+| 1 | 실내 PM2.5 ≥ 35 | 공기청정기 ON (30 미만으로 내려가면 OFF, `MQTT.md` 8번) |
 | 2 | CO₂ ≥ 1,000 + 실외 양호 | 창문 열기 추천 (앱에서 눌러서 실행) |
 | 3 | CO₂ ≥ 1,000 + 실외 나쁨 | 창문 닫기 추천 + 공기청정기 가동 |
 | 5 | 모두 정상 | 공기청정기 절전 대기 |
@@ -148,6 +149,7 @@ airclass/
 | 앱 웹 빌드 | `cd app && npm run build:web` → `app/dist/` (기준 경로 `/app`) |
 | API 서버 | `cd server && npm install && npm run dev` (`server/.env` 필요) |
 | 예측 | `cd pm_predict && pip install -r requirements.txt && python linear_model.py` |
+| Rule 엔진 테스트 | `python3 -m unittest discover -s rule_engine` (라파 실행법은 `rule_engine/CLAUDE.md`) |
 | 센서 대시보드 | `cd sensor && python3 -m http.server 8000` → Chrome에서 `dashboard.html` |
 
 ## 배포 (EC2 + 학교 라즈베리파이)
@@ -166,7 +168,7 @@ airclass/
 - **파일을 고치면 자동 검사가 돈다** (`.claude/hooks/check.mjs`).
   - `web/`, `app/src/`, `shared/`의 JS → oxlint, `shared/`·`web/src/api*`를 고치면 규칙 테스트(`npm test`)까지
   - `server/`의 JS → `node --check` 문법 검사
-  - `pm_predict/`, `sensor/`의 Python → `py_compile` 문법 검사
+  - `pm_predict/`, `sensor/`, `rule_engine/`의 Python → `py_compile` 문법 검사
   - **검사 실패 메시지가 오면 다음 작업으로 넘어가지 말고 먼저 고친다.**
 - **git 명령은 가드가 확인한다** (`.claude/hooks/git-guard.mjs`). `main`에서 커밋, `git add .`, `.env` 스테이징, `main`으로 push, 강제 push는 막힌다. 막히면 우회하지 말고 규칙대로 브랜치를 만든다.
 - 작업을 끝내기 전에 `/verify`(전체 검사)를, PR을 올리기 전에 `/self-review`(검사 + 체크리스트 리뷰)를 실행한다.

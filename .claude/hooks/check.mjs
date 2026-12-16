@@ -4,7 +4,7 @@
 // - web/, app/src/, shared/ 의 JS → oxlint로 린트 (웹의 oxlint와 설정을 같이 씀)
 // - shared/ 또는 web/src/api* 의 JS → 자동 제어 규칙 테스트(npm test)까지 실행
 // - server/ 의 JS → node --check 문법 검사
-// - pm_predict/, sensor/ 의 Python → py_compile 문법 검사
+// - pm_predict/, sensor/, rule_engine/ 의 Python → py_compile 문법 검사
 // - 실패하면 exit 2 + stderr로 결과를 보내서, Claude가 보고 스스로 고치게 한다.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -77,7 +77,7 @@ for (const filePath of files) {
   }
 
   // 5) 예측·센서 Python: 문법 검사 (python3 → python 순서로 시도)
-  if (isPy && (rel.startsWith('pm_predict/') || rel.startsWith('sensor/')) && existsSync(abs)) {
+  if (isPy && (rel.startsWith('pm_predict/') || rel.startsWith('sensor/') || rel.startsWith('rule_engine/')) && existsSync(abs)) {
     // ast.parse로 문법만 확인 (py_compile과 달리 __pycache__를 만들지 않음)
     const code = 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])';
     let r = run('python3', ['-c', code, abs]);

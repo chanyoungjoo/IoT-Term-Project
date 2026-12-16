@@ -32,7 +32,7 @@
 | `web/`, `app/src/`, `shared/`의 JS | oxlint (error만 실패, warning은 통과) |
 | `shared/`, `web/src/api*`의 JS | 위 + 자동 제어 규칙 테스트 (`npm test`) |
 | `server/`의 JS | `node --check` 문법 검사 |
-| `pm_predict/`, `sensor/`의 Python | Python 문법 검사 |
+| `pm_predict/`, `sensor/`, `rule_engine/`의 Python | Python 문법 검사 |
 
 실패하면 결과가 AI에게 전달되고, AI가 고친 뒤 다음 작업으로 넘어가요.
 
@@ -66,7 +66,7 @@
 | `web` | `npm ci` → lint → 규칙 테스트 → 빌드 | 1분 |
 | `app` | `npm ci` → `npm run build:web` | 2~4분 |
 | `server` | `node --check` | 수십 초 |
-| `python` | `pm_predict/`, `sensor/`의 `py_compile` (폴더가 없으면 건너뜀) | 수십 초 |
+| `python` | `pm_predict/`, `sensor/`, `rule_engine/`의 `py_compile` (폴더가 없으면 건너뜀) + Rule 엔진 테스트 | 수십 초 |
 | `e2e` | 가짜 브라우저로 확인. **관리자 웹**: 로그인·잠금, 모든 화면, 시연 시나리오 전체, 수동 제어 / **사용자 앱**(웹 빌드): 로그인·잠금, 탭, 홈 시연 상태별 판정·창문 추천, 제어, AirChat 제안은 눌러야만 등록 | 4~6분 |
 
 `e2e`가 실패하면 PR의 **Checks → 실패한 e2e → Summary** 아래 **Artifacts**에서 `e2e-report`를 내려받아요. 실패한 순간의 스크린샷과 클릭 기록이 들어 있어요.
