@@ -1,17 +1,99 @@
 // AirChat 상태: 대화 · 예약 · 규칙 + 예약 실행기
 // 탭을 옮겨도 대화와 예약이 유지되도록 _layout(AppState)에서 한 번만 만든다.
-// 지금은 앱 안에서 1초마다 예약을 확인해 실행한다. 서버(라즈베리파이 규칙 엔진)가 붙으면
-// 실행은 서버가 하고, 앱은 결과만 받아 보여 주게 바꾼다.
+// - useAirChatStore: 시연 모드. 앱 안에서 1초마다 예약을 확인해 실행한다
+// - useLiveAirChatStore: 실제 센서 모드. 저장·실행은 서버가 하고, 앱은 결과만 받아 보여 준다
 import { useEffect, useRef, useState } from 'react';
-import { getPurifier, getRoomView } from './api';
-import { DEVICE_OBJ, GREETING, PAST, RESULT_NAME, hhmm } from './airchat';
+import { automation, getPurifier, getRoomView, useControl, useDataMode } from './api';
+import { ACTION_NAME, DEVICE_OBJ, GREETING, PAST, RESULT_NAME, hhmm } from './airchat';
 
 const PM_BAD = 35;
 let seq = 0;
 const uid = (p) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
-export function useAirChatStore({ demo, edits, setEdits, windowEdits, setWindowOpen }) {
+function useMessages() {
   const [messages, setMessages] = useState(() => [{ ...GREETING, at: Date.now() }]);
+  const addMessages = (...items) =>
+    setMessages((list) => [...list, ...items.map((m) => ({ id: uid('m'), at: Date.now(), ...m }))]);
+  const updateMessage = (id, patch) =>
+    setMessages((list) => list.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  const reset = () => setMessages([{ ...GREETING, at: Date.now() }]);
+  return { messages, addMessages, updateMessage, reset };
+}
+
+// 서버가 알려 준 예약 상태 변화 → 대화에 남길 기록
+function eventFor(s) {
+  if (s.status === 'done') return { ok: true, text: `예약대로 ${DEVICE_OBJ[s.device]} ${PAST[s.action]}`, sub: `${hhmm(s.ranAt)} · 장치가 ‘${RESULT_NAME[s.action]}’을 보고했어요` };
+  if (s.status === 'confirm') return { ok: false, text: `${DEVICE_OBJ[s.device]} ${ACTION_NAME[s.action]}로 한 시간이에요`, sub: '안전을 위해 예약 카드나 자동화 목록에서 눌러야 움직여요' };
+  if (s.status === 'skipped') return { ok: false, text: '예약을 실행하지 않았어요', sub: s.reason };
+  if (s.status === 'failed') return { ok: false, text: '예약 결과를 확인하지 못했어요', sub: s.reason };
+  return null;
+}
+
+const CHECK_MS = 5000; // 곧 실행되거나 결과를 기다리는 예약이 있을 때
+const IDLE_MS = 15000; // 그 밖에는 드물게 (서버 요청 제한: 분당 20회)
+
+export function useLiveAirChatStore() {
+  const live = useDataMode() === 'live';
+  const { unlocked } = useControl();
+  const { messages, addMessages, updateMessage, reset } = useMessages();
+  const [schedules, setSchedules] = useState([]);
+  const latest = useRef([]); // 직전 목록 (상태가 바뀐 예약을 찾는 데 쓴다)
+  const sent = useRef(0);
+  const applied = useRef(0);
+
+  // 성공하면 목록을 갱신한다. return { id, error }
+  const call = async (payload) => {
+    const n = ++sent.current;
+    const { status, error, body } = await automation(payload);
+    if (status !== 200) return { error: error ?? (status === 429 ? '요청이 너무 많아요. 잠시 뒤 다시 눌러 주세요' : '서버에 연결하지 못했어요') };
+    if (n > applied.current) { // 늦게 도착한 옛 목록이 새 목록을 덮지 않게
+      applied.current = n;
+      body.schedules.forEach((s) => {
+        const before = latest.current.find((x) => x.id === s.id);
+        const ev = before && before.status !== s.status && eventFor(s);
+        if (ev) addMessages({ role: 'event', ...ev });
+      });
+      latest.current = body.schedules;
+      setSchedules(body.schedules);
+    }
+    return { id: body.id };
+  };
+
+  useEffect(() => {
+    if (!live || !unlocked) {
+      applied.current = sent.current; // 잠기기 전에 보낸 요청의 결과는 버린다
+      latest.current = [];
+      setSchedules([]);
+      return undefined;
+    }
+    let last = Date.now();
+    call({ op: 'list' });
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const soon = latest.current.some((s) => s.status === 'sent' || (s.status === 'pending' && s.at - now < CHECK_MS));
+      if (!soon && now - last < IDLE_MS) return;
+      last = now;
+      call({ op: 'list' });
+    }, CHECK_MS);
+    return () => clearInterval(timer);
+  }, [live, unlocked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 취소·실행이 실패하면 이유를 대화에 남긴다
+  const act = async (payload) => {
+    const { error } = await call(payload);
+    if (error) addMessages({ role: 'event', ok: false, text: '처리하지 못했어요', sub: error });
+  };
+  return {
+    messages, addMessages, updateMessage, reset, schedules,
+    addSchedule: (card) => call({ op: 'add', device: card.device, action: card.action, at: card.at, quote: card.quote }),
+    cancelSchedule: (id) => act({ op: 'cancel', id }),
+    runSchedule: (id) => act({ op: 'run', id }), // 창문: 사람이 눌렀을 때만
+    rules: [], // 규칙 저장은 아직 연결 전 (화면에서 잠금)
+  };
+}
+
+export function useAirChatStore({ demo, edits, setEdits, windowEdits, setWindowOpen }) {
+  const { messages, addMessages, updateMessage } = useMessages();
   const [schedules, setSchedules] = useState([]);
   const [rules, setRules] = useState([]);
 
@@ -19,11 +101,6 @@ export function useAirChatStore({ demo, edits, setEdits, windowEdits, setWindowO
   const live = useRef({});
   live.current = { demo, edits, windowEdits, schedules, setEdits, setWindowOpen };
   const ran = useRef(new Set()); // 같은 예약을 두 번 실행하지 않게
-
-  const addMessages = (...items) =>
-    setMessages((list) => [...list, ...items.map((m) => ({ id: uid('m'), at: Date.now(), ...m }))]);
-  const updateMessage = (id, patch) =>
-    setMessages((list) => list.map((m) => (m.id === id ? { ...m, ...patch } : m)));
 
   // 예약 카드에서 [예약하기]를 누르면 등록 (사람이 승인한 것만 등록됨)
   const addSchedule = (card) => {

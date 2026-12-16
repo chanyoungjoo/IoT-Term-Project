@@ -12,6 +12,9 @@ COPY server/src ./server/src
 
 WORKDIR /srv/server
 ENV NODE_ENV=production
+# 예약 DB (docker-compose.yml의 볼륨). node 사용자가 쓸 수 있게 미리 만든다
+ENV DB_PATH=/data/airclass.db
+RUN mkdir /data && chown node:node /data
 # root가 아닌 기본 node 사용자로 실행
 USER node
 EXPOSE 3000

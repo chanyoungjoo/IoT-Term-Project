@@ -170,7 +170,7 @@ export function EventBubble({ m }) {
 }
 
 // AI 답변: 아바타 + 스트리밍 텍스트 → 다 나오면 카드가 떠오름
-export function AiMessage({ m, schedule, onStreamed, onAction, onTick }) {
+export function AiMessage({ m, schedule, onStreamed, onAction, onTick, live, needPassword }) {
   const [done, setDone] = useState(!m.fresh);
   return (
     <FadeIn from={8} duration={300}>
@@ -183,7 +183,7 @@ export function AiMessage({ m, schedule, onStreamed, onAction, onTick }) {
           />
           {done && m.card && (
             <FadeIn from={14} scaleFrom={0.97} duration={380}>
-              <MessageCard card={m.card} schedule={schedule} onAction={(a) => onAction(m, a)} />
+              <MessageCard card={m.card} schedule={schedule} live={live} needPassword={needPassword} onAction={(a) => onAction(m, a)} />
             </FadeIn>
           )}
           {done && m.note && (
@@ -198,9 +198,9 @@ export function AiMessage({ m, schedule, onStreamed, onAction, onTick }) {
 }
 
 // ── 카드 ────────────────────────────────────────────
-function MessageCard({ card, schedule, onAction }) {
-  if (card.type === 'schedule') return <ScheduleCard card={card} schedule={schedule} onAction={onAction} />;
-  if (card.type === 'rule') return <RuleCard card={card} onAction={onAction} />;
+function MessageCard({ card, schedule, live, needPassword, onAction }) {
+  if (card.type === 'schedule') return <ScheduleCard live={live} needPassword={needPassword} card={card} schedule={schedule} onAction={onAction} />;
+  if (card.type === 'rule') return <RuleCard locked={live} card={card} onAction={onAction} />;
   if (card.type === 'evidence') return <EvidenceCard card={card} />;
   if (card.type === 'list') return <ListCard card={card} onAction={onAction} />;
   if (card.type === 'control') return <LinkButton label="제어 탭으로 가기" onPress={() => onAction('go:control')} />;
@@ -226,9 +226,9 @@ function Row({ k, v, color }) {
   );
 }
 
-function Btn({ label, primary, onPress }) {
+function Btn({ label, primary, onPress, disabled }) {
   return (
-    <PressScale onPress={onPress} style={[s.btn, primary && s.btnPri]} accessibilityRole="button">
+    <PressScale onPress={onPress} disabled={disabled} style={[s.btn, primary && s.btnPri, disabled && { opacity: 0.4 }]} accessibilityRole="button" accessibilityState={{ disabled: Boolean(disabled) }}>
       {primary && <Gradient colors={GRAD.brand} dir="horizontal" />}
       <T w={800} size={15} color={primary ? '#fff' : C.text}>{label}</T>
     </PressScale>
@@ -265,7 +265,9 @@ const relative = (ms) => {
   return `${Math.floor(min / 60)}시간 ${min % 60 ? `${min % 60}분 ` : ''}뒤`;
 };
 
-function ScheduleCard({ card, schedule, onAction }) {
+const RULE_LOCKED_NOTE = '실제 센서 모드에서는 아직 규칙을 등록할 수 없어요.'; // 서버의 규칙 실행을 연결하면 연다
+
+function ScheduleCard({ card, schedule, live, needPassword, onAction }) {
   const pending = schedule?.status === 'pending';
   const now = useNow(!card.status || pending);
   const label = `${DEVICE_NAME[card.device]} ${ACTION_NAME[card.action]}`;
@@ -279,10 +281,16 @@ function ScheduleCard({ card, schedule, onAction }) {
         <Row k="동작" v={ACTION_NAME[card.action]} color={C.primaryDeep} />
         <Row k="실행 시각" v={`오늘 ${hhmm(card.at)} (${relative(card.at - now)})`} />
         {card.warn && <Note tone="warn" text={card.warn} />}
-        <Note text="실행 직전에 장치 연결과 공기 상태를 한 번 더 확인해요." />
+        {card.error && <Note tone="warn" text={card.error} />}
+        <Note text={needPassword ? '실제 장치를 움직이는 예약이라 조작 비밀번호가 필요해요.'
+          : live && card.device === 'window' ? '안전을 위해 시간이 되면 알려만 드려요. 직접 눌러야 창문이 움직여요.'
+            : '실행 직전에 장치 연결과 공기 상태를 한 번 더 확인해요.'}
+        />
         <View style={s.btns}>
           <Btn label="취소" onPress={() => onAction('schedule:dismiss')} />
-          <Btn label="예약하기" primary onPress={() => onAction('schedule:book')} />
+          {needPassword
+            ? <Btn label="비밀번호 입력하기" primary onPress={() => onAction('go:control')} />
+            : <Btn label="예약하기" primary disabled={card.busy} onPress={() => onAction('schedule:book')} />}
         </View>
       </View>
     );
@@ -291,12 +299,16 @@ function ScheduleCard({ card, schedule, onAction }) {
   if (card.status === 'dismissed') {
     return <Muted text={`${label} 예약을 하지 않았어요`} />;
   }
+  if (live && !schedule) return <Muted text={`${hhmm(card.at)} ${label} 예약 · 비밀번호를 다시 입력하면 상태를 볼 수 있어요`} />;
   // ③ 예약됨 → 대기 / 완료 / 건너뜀 / 취소
   const st = schedule?.status ?? 'pending';
   const view = {
     pending: { icon: Clock, bg: C.primarySoft, fg: C.primaryDeep, title: `예약됨 · ${hhmm(card.at)} ${label}`, sub: `${mmss(card.at - now)} 남음` },
     done: { icon: Check, bg: C.okBg, fg: C.okText, title: `실행 완료 · ${hhmm(card.at)} ${label}`, sub: '장치 응답까지 확인했어요' },
     skipped: { icon: ShieldCheck, bg: C.warnBg, fg: C.warnText, title: `실행 안 함 · ${hhmm(card.at)} ${label}`, sub: schedule?.reason },
+    sent: { icon: Clock, bg: C.primarySoft, fg: C.primaryDeep, title: `실행 중 · ${hhmm(card.at)} ${label}`, sub: '장치 응답을 확인하고 있어요' },
+    confirm: { icon: ShieldCheck, bg: C.warnBg, fg: C.warnText, title: `확인 필요 · ${hhmm(card.at)} ${label}`, sub: '누르면 창문이 바로 움직여요' },
+    failed: { icon: ShieldCheck, bg: C.warnBg, fg: C.warnText, title: `응답 없음 · ${hhmm(card.at)} ${label}`, sub: schedule?.reason },
     canceled: { icon: X, bg: C.bg, fg: C.textSub, title: `취소된 예약 · ${hhmm(card.at)} ${label}`, sub: '내 자동화에서 취소했어요' },
   }[st];
   return (
@@ -304,17 +316,18 @@ function ScheduleCard({ card, schedule, onAction }) {
       <CardHead icon={view.icon} bg={view.bg} fg={view.fg} title={view.title} />
       <View style={s.statusRow}>
         <T size={13} color={C.textSub} style={{ flex: 1 }}>{view.sub}</T>
-        {st === 'pending' && (
+        {(st === 'pending' || st === 'confirm') && (
           <Pressable onPress={() => onAction('schedule:cancel')} accessibilityRole="button" hitSlop={8}>
             <T w={800} size={13} color={C.badText}>예약 취소</T>
           </Pressable>
         )}
       </View>
+      {st === 'confirm' && <View style={s.btns}><Btn label={`지금 ${label}`} primary onPress={() => onAction('schedule:run')} /></View>}
     </View>
   );
 }
 
-function RuleCard({ card, onAction }) {
+function RuleCard({ card, locked, onAction }) {
   if (card.status === 'replaced') return <Muted text={`‘${card.name}’ 초안은 새 버전으로 바뀌었어요`} />;
   return (
     <View style={s.card}>
@@ -322,7 +335,7 @@ function RuleCard({ card, onAction }) {
       <Block label="언제" text={card.when} bg={C.bg} fg={C.textSub} />
       <Block label="동작" text={card.action} bg={C.primarySoft} fg={C.primaryDeep} />
       <Block label="예외 · 안전 조건" text={card.except} bg={C.warnBg} fg={C.warnText} shield />
-      <Note text={card.preview} />
+      <Note text={locked ? RULE_LOCKED_NOTE : card.preview} />
       {card.status === 'added' ? (
         <View style={[s.added]}>
           <Check size={16} color={C.okText} strokeWidth={3} />
@@ -331,7 +344,7 @@ function RuleCard({ card, onAction }) {
       ) : (
         <View style={s.btns}>
           <Btn label="고치기" onPress={() => onAction('rule:edit')} />
-          <Btn label="규칙 추가" primary onPress={() => onAction('rule:add')} />
+          <Btn label="규칙 추가" primary disabled={locked} onPress={() => onAction('rule:add')} />
         </View>
       )}
     </View>
@@ -401,14 +414,17 @@ function Muted({ text }) {
 }
 
 // ── 내 자동화 (아래에서 올라오는 시트) ─────────────────────
-export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel, onToggle }) {
+export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel, onToggle, onRun, live, needPassword }) {
   const now = useNow(visible);
-  const order = { pending: 0, done: 1, skipped: 2, canceled: 3 };
+  const order = { confirm: 0, sent: 1, pending: 1, done: 2, failed: 3, skipped: 3, canceled: 4 };
+  const open = (sc) => order[sc.status] <= 1; // 아직 끝나지 않은 예약
   const list = [...schedules].sort((a, b) => order[a.status] - order[b.status] || b.at - a.at);
   const STATUS = {
     done: { text: '완료', bg: C.okBg, fg: C.okText },
     skipped: { text: '실행 안 함', bg: C.warnBg, fg: C.warnText },
     canceled: { text: '취소됨', bg: C.bg, fg: C.textSub },
+    sent: { text: '실행 중', bg: C.primarySoft, fg: C.primaryDeep },
+    failed: { text: '응답 없음', bg: C.warnBg, fg: C.warnText },
   };
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -424,19 +440,24 @@ export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel,
         <ScrollView contentContainerStyle={{ gap: 12, paddingBottom: 36 }} showsVerticalScrollIndicator={false}>
           <View style={s.sec}>
             <T w={700} size={13} color={C.textSub}>예약</T>
-            {list.length === 0 && <T size={14} color={C.textSub} style={{ paddingVertical: 8 }}>아직 예약이 없어요. “1분 뒤에 청정기 켜줘”처럼 말해 보세요.</T>}
+            {list.length === 0 && <T size={14} color={C.textSub} style={{ paddingVertical: 8 }}>{needPassword ? '제어 탭에서 조작 비밀번호를 입력하면 저장된 예약을 볼 수 있어요.' : '아직 예약이 없어요. “1분 뒤에 청정기 켜줘”처럼 말해 보세요.'}</T>}
             {list.map((sc) => (
-              <View key={sc.id} style={[s.item, sc.status !== 'pending' && { opacity: 0.7 }]}>
-                <View style={[s.itemIcon, { backgroundColor: sc.status === 'pending' ? C.primarySoft : C.bg }]}>
-                  <Clock size={20} color={sc.status === 'pending' ? C.primaryDeep : C.textSub} />
+              <View key={sc.id} style={[s.item, !open(sc) && { opacity: 0.7 }]}>
+                <View style={[s.itemIcon, { backgroundColor: open(sc) ? C.primarySoft : C.bg }]}>
+                  <Clock size={20} color={open(sc) ? C.primaryDeep : C.textSub} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <T w={800} size={15}>{`${hhmm(sc.at)} ${DEVICE_NAME[sc.device]} ${ACTION_NAME[sc.action]}`}</T>
                   <T size={12} color={C.textSub} numberOfLines={1}>
-                    {sc.status === 'pending' ? `${mmss(sc.at - now)} 남음 · “${sc.quote}”` : `“${sc.quote}”`}
+                    {sc.status === 'pending' ? `${mmss(sc.at - now)} 남음 · “${sc.quote}”` : sc.reason ?? `“${sc.quote}”`}
                   </T>
                 </View>
-                {sc.status === 'pending' ? (
+                {sc.status === 'confirm' && (
+                  <PressScale onPress={() => onRun(sc.id)} style={s.cancel} accessibilityRole="button" accessibilityLabel={`${DEVICE_NAME[sc.device]} 지금 ${ACTION_NAME[sc.action]}`}>
+                    <T w={800} size={13} color={C.primaryDeep}>{ACTION_NAME[sc.action]}</T>
+                  </PressScale>
+                )}
+                {sc.status === 'pending' || sc.status === 'confirm' ? (
                   <PressScale onPress={() => onCancel(sc.id)} style={s.cancel} accessibilityRole="button" accessibilityLabel={`${hhmm(sc.at)} 예약 취소`}>
                     <T w={800} size={13} color={C.badText}>취소</T>
                   </PressScale>
@@ -451,7 +472,7 @@ export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel,
 
           <View style={s.sec}>
             <T w={700} size={13} color={C.textSub}>내가 만든 규칙</T>
-            {rules.length === 0 && <T size={14} color={C.textSub} style={{ paddingVertical: 8 }}>아직 규칙이 없어요. “시험 시간엔 청정기 꺼줘”처럼 말해 보세요.</T>}
+            {rules.length === 0 && <T size={14} color={C.textSub} style={{ paddingVertical: 8 }}>{live ? '실제 센서 모드의 규칙은 아직 준비 중이에요.' : '아직 규칙이 없어요. “시험 시간엔 청정기 꺼줘”처럼 말해 보세요.'}</T>}
             {rules.map((r) => (
               <View key={r.id} style={s.item}>
                 <View style={[s.itemIcon, { backgroundColor: PURPLE_BG }]}><ListChecks size={20} color={PURPLE} /></View>

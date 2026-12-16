@@ -39,6 +39,7 @@ function pmOnly() {
 async function serveLive(page, body) {
   await page.route('**/api/live', (r) => r.fulfill({ json: typeof body === 'function' ? body() : body }))
   await page.route('**/api/health', (r) => r.fulfill({ json: { ok: true, keySet: false } }))
+  await page.route('**/api/automation', (r) => r.fulfill({ json: { schedules: [] } }))
 }
 
 // 가짜 장치: /api/control에 온 요청을 모으고, board.power를 공기청정기 상태로 보고한다 (창문은 명령대로 바로 움직임)
@@ -215,7 +216,7 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(page.getByText('시연용 상태 전환')).toHaveCount(0)
   })
 
-  test('제어는 실제 상태만, AirChat·기록은 더미 대신 안내', async ({ page }) => {
+  test('제어는 실제 상태만, 기록은 더미 대신 안내', async ({ page }) => {
     await serveLive(page, () => payload())
     await appLogin(page)
     const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
@@ -223,10 +224,67 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(page.getByText('미니어처 교실 · 방금 받았어요').filter({ visible: true })).toBeVisible()
     await expect(page.getByRole('radio', { name: '창문 열기' })).toBeDisabled()
     await expect(page.getByRole('switch', { name: '공기청정기 전원' })).toBeDisabled()
-    await page.getByRole('tab', { name: 'AirChat' }).click()
-    await expect(v('아직 실제 센서와 연결되지 않았어요')).toBeVisible()
     await page.getByRole('tab', { name: '기록' }).click()
     await expect(v('저장된 기록이 없어요')).toBeVisible()
+  })
+
+  test('AirChat: 실제 값만 보내고, 모르는 상태는 추측하지 않고, 비밀번호 없이는 예약할 수 없다', async ({ page }) => {
+    await serveLive(page, () => ({ ...payload(), purifier: null }))
+    let context
+    await page.route('**/api/chat', (r) => {
+      context = r.request().postDataJSON().context
+      return r.fulfill({ json: { text: '이렇게 예약할까요?', proposal: { type: 'schedule', input: { device: 'purifier', action: 'on', delay_seconds: 600 } } } })
+    })
+    await appLogin(page)
+    await page.getByRole('tab', { name: 'AirChat' }).click()
+    await page.getByLabel('AirChat에 보낼 메시지').fill('10분 뒤에 청정기 켜줘')
+    await page.getByRole('button', { name: '보내기' }).click()
+    await expect(page.getByText('미니어처 교실 공기청정기').filter({ visible: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '비밀번호 입력하기' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '예약하기' })).toHaveCount(0)
+    expect(context).toMatchObject({ roomName: '미니어처 교실', pm25: 42, co2: 1234, purifierOn: null, timetable: '정보 없음', events: [], schedules: [], rules: [] })
+  })
+
+  test('AirChat: 창문 예약은 서버에 저장되고, 시간이 돼도 사람이 눌러야 실행된다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    const ops = []
+    let row = null
+    await page.route('**/api/automation', (r) => {
+      const { op, password, id, ...b } = r.request().postDataJSON()
+      expect(password).toBe('e2e-pw')
+      if (op !== 'list') ops.push(op)
+      if (op === 'add') row = { id: 7, ...b, status: 'pending', reason: null, createdAt: Date.now(), ranAt: null, pmAtRun: null }
+      else if (op === 'run') row = { ...row, status: 'sent', ranAt: Date.now() }
+      else if (row?.status === 'pending' && Date.now() >= row.at) row = { ...row, status: 'confirm' }
+      else if (row?.status === 'sent') row = { ...row, status: 'done' }
+      return r.fulfill({ json: { schedules: row ? [row] : [], ...(op === 'add' && { id: 7 }) } })
+    })
+    await page.route('**/api/chat', (r) => r.fulfill({ json: { text: '이렇게 예약할까요?', proposal: { type: 'schedule', input: { device: 'window', action: 'open', delay_seconds: 8 } } } }))
+    await appLogin(page)
+    await page.getByRole('tab', { name: 'AirChat' }).click()
+    await page.getByLabel('AirChat에 보낼 메시지').fill('8초 뒤에 창문 열어줘')
+    await page.getByRole('button', { name: '보내기' }).click()
+    await page.getByRole('button', { name: '비밀번호 입력하기' }).click()
+    await page.getByLabel('조작 비밀번호').fill('e2e-pw')
+    await page.getByRole('button', { name: '조작 시작하기' }).click()
+    await page.getByRole('tab', { name: 'AirChat' }).click()
+    await page.getByRole('button', { name: '예약하기' }).click()
+    await expect(page.getByRole('button', { name: '내 자동화 1개' })).toBeVisible()
+    const run = page.getByRole('button', { name: '지금 창문 열기' })
+    await expect(run).toBeVisible({ timeout: 20_000 })
+    expect(ops).toEqual(['add']) // 시간이 됐다고 저절로 실행하지 않는다
+    await run.click()
+    await expect(page.getByText('예약대로 창문을 열었어요').filter({ visible: true })).toBeVisible({ timeout: 10_000 })
+    expect(ops).toEqual(['add', 'run'])
+  })
+
+  test('AirChat: 서버가 안 되면 시연용 답변 대신 안내한다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    await page.route('**/api/chat', (r) => r.fulfill({ json: {} })) // 약속과 다른 응답
+    await appLogin(page)
+    await page.getByRole('tab', { name: 'AirChat' }).click()
+    await page.getByRole('button', { name: '청정기 왜 켜졌어?' }).click()
+    await expect(page.getByText(/지금은 AirChat 서버에 연결할 수 없어요/).filter({ visible: true })).toBeVisible()
   })
 
   test('원격 제어: 비밀번호를 넣으면 창문 버튼이 열리고, 홈에서도 조작된다', async ({ page }) => {

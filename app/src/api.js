@@ -55,6 +55,8 @@ const liveStore = createLiveStore({ url: `${API_BASE}/api/live` });
 // 실제 장치 조작 (라이브 모드 전용). control.send('purifier', 'on') / control.lock()은 로그아웃 때
 export const control = createControlStore({ url: `${API_BASE}/api/control`, liveStore });
 export const useControl = () => useSyncExternalStore(control.subscribe, control.getState);
+// 실제 예약 (server/src/automation.js). payload: { op: 'list'|'add'|'cancel'|'run', ... }
+export const automation = (payload) => control.call(`${API_BASE}/api/automation`, payload);
 const NO_LIVE = { data: null };
 const noSubscribe = () => () => {};
 const noLive = () => NO_LIVE;

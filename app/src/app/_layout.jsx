@@ -14,7 +14,7 @@ import { T } from '../ui';
 import { EASE, PressScale, SlidingPill, TEMPO, tabTransitionOptions, useAnimatedTo, useReducedMotion } from '../motion';
 import Splash from '../Splash';
 import AuthFlow from '../auth/AuthFlow';
-import { useAirChatStore } from '../useAirChat';
+import { useAirChatStore, useLiveAirChatStore } from '../useAirChat';
 import { KEYBOARD_EASING, useKeyboard } from '../useKeyboard';
 
 // 폰트를 불러오는 동안 네이티브 스플래시를 유지하고, 앱 스플래시(Splash)가 그려지면 내린다
@@ -60,18 +60,20 @@ export default function RootLayout() {
   const router = useRouter();
   // 로그아웃: 탭은 로그인 화면 뒤에 그대로 남아 있으므로, 다시 로그인하면 항상 홈부터 보이게 홈 탭으로 돌려 둠
   const logout = () => {
-    control.lock(); setUser(null); setDemo('normal'); setWindowEdits({}); router.navigate('/');
+    control.lock(); liveChat.reset(); setUser(null); setDemo('normal'); setWindowEdits({}); router.navigate('/');
     enter.setValue(0); setAuthShown(true); // 로그인 화면은 새로 그려지며 자체 등장 애니메이션
   };
   const reduced = useReducedMotion(); // 동작 줄이기 켜면 탭 전환 애니메이션도 끔
   // AirChat 대화·예약·규칙 (탭을 옮겨도 유지, 예약 실행기도 여기서 돈다)
   const chat = useAirChatStore({ demo, edits, setEdits, windowEdits, setWindowOpen });
+  // 실제 센서 모드의 대화. 시연 대화·예약과 섞이지 않게 따로 두고, 예약은 서버가 저장·실행한다
+  const liveChat = useLiveAirChatStore();
 
   if (!loaded) return null;
 
   return (
     <SafeAreaProvider>
-      <AppState.Provider value={{ roomId, setRoomId, demo, setDemo: changeDemo, edits, setEdits, windowEdits, setWindowOpen, chat, user, logout }}>
+      <AppState.Provider value={{ roomId, setRoomId, demo, setDemo: changeDemo, edits, setEdits, windowEdits, setWindowOpen, chat, liveChat, user, logout }}>
         {/* 로그인 전에는 파란 그라데이션 위라 밝은 글자 */}
         <StatusBar style={user ? 'auto' : 'light'} />
         <Tabs screenOptions={{ headerShown: false, ...tabTransitionOptions(reduced) }} tabBar={(props) => <FloatingTabBar {...props} />}>

@@ -7,6 +7,9 @@ dist
 .env
 **/.env
 
+# 예약 DB (server/, 로컬 실행용)
+server/*.db*
+
 # graphify 코드 지도 로컬 전용
 graphify-out/
 
