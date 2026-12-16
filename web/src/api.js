@@ -50,7 +50,7 @@ export const useDataMode = () => useSyncExternalStore(modeStore.subscribe, modeS
 
 // 라이브 값은 라이브 모드일 때만 받아 온다 (구독이 없으면 요청도 멈춤)
 const liveStore = createLiveStore()
-// 실제 장치 조작 (라이브 모드 전용). control.send('purifier', 'on') / control.lock()은 로그아웃 때
+// 실제 장치 조작 (라이브 모드 전용). control.send('purifier', 'on') / control.reset()은 로그아웃 때
 export const control = createControlStore({ liveStore })
 export const useControl = () => useSyncExternalStore(control.subscribe, control.getState)
 const NO_LIVE = { data: null }

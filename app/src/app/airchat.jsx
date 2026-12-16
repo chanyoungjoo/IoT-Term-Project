@@ -5,7 +5,7 @@ import { Animated, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Clock, Send } from 'lucide-react-native';
-import { currentTeacher, getPurifier, getRoomView, useControl, useLive } from '../api';
+import { currentTeacher, getPurifier, getRoomView, useLive } from '../api';
 import { useAppState } from '../store';
 import { C, FONT, GRAD, shadow } from '../theme';
 import { Gradient } from '../Gradient';
@@ -25,8 +25,6 @@ export default function AirChat() {
   const keyboard = useKeyboard();
   const { roomId, demo, edits, windowEdits, chat: demoChat, liveChat } = useAppState();
   const chat = live ? liveChat : demoChat;
-  const { unlocked } = useControl();
-  const needPassword = Boolean(live) && !unlocked; // 실제 예약은 조작 비밀번호가 있어야 한다
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -209,7 +207,7 @@ export default function AirChat() {
           const schedule = m.card?.scheduleId ? chat.schedules.find((x) => x.id === m.card.scheduleId) : null;
           return (
             <AiMessage
-              key={m.id} m={m} schedule={schedule} live={Boolean(live)} needPassword={needPassword} onAction={onAction} onTick={scrollToEnd}
+              key={m.id} m={m} schedule={schedule} live={Boolean(live)} onAction={onAction} onTick={scrollToEnd}
               onStreamed={(id) => chat.updateMessage(id, { fresh: false })}
             />
           );
@@ -261,7 +259,7 @@ export default function AirChat() {
         visible={sheet} onClose={() => setSheet(false)}
         schedules={chat.schedules} rules={chat.rules}
         onCancel={chat.cancelSchedule} onToggle={chat.toggleRule}
-        live={Boolean(live)} needPassword={needPassword}
+        live={Boolean(live)}
       />
     </View>
   );

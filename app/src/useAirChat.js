@@ -3,7 +3,7 @@
 // - useAirChatStore: 시연 모드. 앱 안에서 1초마다 예약을 확인해 실행한다
 // - useLiveAirChatStore: 실제 센서 모드. 저장·실행은 서버가 하고, 앱은 결과만 받아 보여 준다
 import { useEffect, useRef, useState } from 'react';
-import { automation, getPurifier, getRoomView, useControl, useDataMode } from './api';
+import { automation, getPurifier, getRoomView, useDataMode } from './api';
 import { DEVICE_OBJ, GREETING, PAST, RESULT_NAME, hhmm } from './airchat';
 
 const PM_BAD = 35;
@@ -29,11 +29,11 @@ function eventFor(s) {
 }
 
 const CHECK_MS = 5000; // 곧 실행되거나 결과를 기다리는 예약이 있을 때
-const IDLE_MS = 15000; // 그 밖에는 드물게 (서버 요청 제한: 분당 20회)
+const IDLE_MS = 15000; // 그 밖에는 드물게 (서버 요청 제한: 한 주소에서 분당 120회)
 
-export function useLiveAirChatStore() {
-  const live = useDataMode() === 'live';
-  const { unlocked } = useControl();
+// signedIn: 로그인 전에는 예약을 요청하지 않고, 로그아웃하면 목록을 비운다
+export function useLiveAirChatStore(signedIn) {
+  const on = useDataMode() === 'live' && signedIn;
   const { messages, addMessages, updateMessage, reset } = useMessages();
   const [schedules, setSchedules] = useState([]);
   const latest = useRef([]); // 직전 목록 (상태가 바뀐 예약을 찾는 데 쓴다)
@@ -59,8 +59,8 @@ export function useLiveAirChatStore() {
   };
 
   useEffect(() => {
-    if (!live || !unlocked) {
-      applied.current = sent.current; // 잠기기 전에 보낸 요청의 결과는 버린다
+    if (!on) {
+      applied.current = sent.current; // 꺼지기 전에 보낸 요청의 결과는 버린다
       latest.current = [];
       setSchedules([]);
       return undefined;
@@ -75,7 +75,7 @@ export function useLiveAirChatStore() {
       call({ op: 'list' });
     }, CHECK_MS);
     return () => clearInterval(timer);
-  }, [live, unlocked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
     messages, addMessages, updateMessage, reset, schedules,

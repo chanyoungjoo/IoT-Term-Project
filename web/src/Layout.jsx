@@ -25,7 +25,7 @@ export default function Layout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
-  const logout = () => { control.lock(); signOut(); navigate('/login', { replace: true }) }
+  const logout = () => { control.reset(); signOut(); navigate('/login', { replace: true }) }
   const [scenario, setScenario] = useState('base')
   const [edits, setEdits] = useState({})
   const [log, setLog] = useState(controlLog)
