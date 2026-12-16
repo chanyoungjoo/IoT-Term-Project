@@ -1,10 +1,10 @@
-// POST /api/automation : AirChat 예약 저장(SQLite)과 실행. { op: 'list'|'add'|'cancel', password, ... }
+// POST /api/automation : AirChat 예약 저장(SQLite)과 실행. { op: 'list'|'add'|'cancel', ... }
 // 앱이 꺼져 있어도 서버가 시간에 맞춰 실행한다. 창문도 사람이 시각을 정해 예약한 것은 시간이 되면 움직인다.
 // 상태: pending → sent → done | failed(장치 응답 없음)
 //       pending → skipped(실행 안 함) | canceled
 import { DatabaseSync } from 'node:sqlite';
 import { THRESHOLDS } from '../../shared/rules.js';
-import { allowed, samePassword, sendCommand } from './control.js';
+import { allowed, sendCommand } from './control.js';
 
 const DAY = 24 * 3600_000;
 const LATE_MS = 5 * 60_000; // 서버가 꺼져 있다가 이보다 늦게 켜지면 뒤늦게 실행하지 않는다
@@ -65,12 +65,9 @@ export function createAutomation({ path, device, pm, publish, now = Date.now }) 
     },
 
     // return { status, body } — 성공하면 항상 최신 목록을 같이 돌려준다
-    async handle(body, token) {
+    async handle(body) {
       const fail = (status, error) => ({ status, body: { error } });
-      if (!token) return fail(503, '서버에 조작 비밀번호(CONTROL_TOKEN)가 설정되지 않았어요');
-      if (!samePassword(body?.password, token)) return fail(401, '조작 비밀번호가 맞지 않아요');
-
-      const { op, id } = body;
+      const { op, id } = body ?? {};
       const ok = (more) => ({ status: 200, body: { schedules: list(), ...more } });
       if (op === 'list') return ok();
       if (op === 'add') {

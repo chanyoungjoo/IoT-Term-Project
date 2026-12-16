@@ -2,8 +2,8 @@
 // - POST /api/chat   : AirChat 대화 → Claude Haiku
 // - GET  /api/health : 상태 확인 (키 설정 여부, 오늘 사용량)
 // - GET  /api/outdoor: 실외 공기·날씨 (공공 API, outdoor.js)
-// - POST /api/control: 공기청정기·창문 명령 (control.js, CONTROL_TOKEN 필요)
-// - POST /api/automation: AirChat 예약 저장·실행 (automation.js, CONTROL_TOKEN 필요)
+// - POST /api/control: 공기청정기·창문 명령 (control.js)
+// - POST /api/automation: AirChat 예약 저장·실행 (automation.js)
 // - GET  /api/live   : 라이브 모드 값 (live.js, 형태는 shared/live.js)
 // HTTP는 Node 기본 http 모듈, 장치 값은 mqtt.js(io7 브로커 구독)로 받는다.
 import http from 'node:http';
@@ -98,7 +98,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true, model: MODEL, keySet: Boolean(process.env.ANTHROPIC_API_KEY),
         outdoorKeySet: Boolean(process.env.DATA_GO_KR_KEY),
-        controlSet: Boolean(process.env.CONTROL_TOKEN),
         dbSet: Boolean(automation),
         today: quota.count, dailyLimit: DAILY_LIMIT,
       });
@@ -114,14 +113,14 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && pathname === '/api/control') {
       const { status, body } = await control(await readJson(req), {
-        token: process.env.CONTROL_TOKEN, isOnline: (id) => isFresh(getLast(id)), publish: publishCommand,
+        isOnline: (id) => isFresh(getLast(id)), publish: publishCommand,
       });
       return sendJson(res, status, body);
     }
 
     if (req.method === 'POST' && pathname === '/api/automation') {
       if (!automation) throw new HttpError(503, '예약 저장소를 열 수 없어요');
-      const { status, body } = await automation.handle(await readJson(req), process.env.CONTROL_TOKEN);
+      const { status, body } = await automation.handle(await readJson(req));
       return sendJson(res, status, body);
     }
 

@@ -1,6 +1,5 @@
 // 라이브 모드의 나머지 메뉴: 시연 모드와 같은 메뉴를 보여 주되, 실제로 받은 값만 쓴다.
 // 기록·알림처럼 저장하는 곳(DB)이 아직 없는 화면은 더미로 채우지 않고 안내만 보여 준다.
-import { useState } from 'react'
 import { BellOff } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { THRESHOLDS } from '@shared/rules.js'
@@ -79,21 +78,12 @@ export function LiveDevices() {
 
 // 명령을 보내고, 장치가 바뀐 상태를 보고해야 성공으로 보여 준다 (shared/control.js)
 function RemoteControl({ purifier, win }) {
-  const { unlocked, pending, message } = useControl()
-  const [pw, setPw] = useState('')
+  const { pending, message } = useControl()
   const button = (device, action, label, online) => (
-    <button type="button" className="btn" disabled={!unlocked || !online || Boolean(pending)} onClick={() => control.send(device, action)}>{label}</button>
+    <button type="button" className="btn" disabled={!online || Boolean(pending)} onClick={() => control.send(device, action)}>{label}</button>
   )
   return (
     <Card title="원격 제어">
-      {!unlocked && (
-        <form className="pw-form" style={{ display: 'grid', gridTemplateColumns: '1fr', marginBottom: 14 }} onSubmit={(e) => { e.preventDefault(); control.unlock(pw); setPw('') }}>
-          <label className="text-field"><span>조작 비밀번호</span>
-            <input type="password" value={pw} autoComplete="off" onChange={(e) => setPw(e.target.value)} />
-          </label>
-          <button type="submit" className="btn btn-primary" disabled={!pw}>조작 시작하기</button>
-        </form>
-      )}
       <div className="btn-group" role="group" aria-label="공기청정기 원격 제어">
         {button('purifier', 'on', '공기청정기 켜기', purifier?.online)}
         {button('purifier', 'off', '공기청정기 끄기', purifier?.online)}
@@ -111,15 +101,15 @@ function RemoteControl({ purifier, win }) {
 
 // 센서가 고장 났을 때 쓰는 시연용 예비 수단: 라파가 센서 대신 값을 보낸다 (rule_engine/app.py)
 function VirtualSensor({ on }) {
-  const { unlocked, pending } = useControl()
+  const { pending } = useControl()
   return (
     <Card title="가상 센서 (시연용)">
       <p className="muted" style={{ margin: '0 0 12px' }}>센서 대신 가상 값을 보내요. CO₂와 PM2.5가 3분 동안 차례로 올랐다가 내려가고, 자동 제어는 실제로 움직여요.</p>
       <div className="btn-group" role="group" aria-label="가상 센서">
-        <button type="button" className="btn" disabled={!unlocked || on || Boolean(pending)} onClick={() => control.send('sim', 'start')}>가상 센서 시작</button>
-        <button type="button" className="btn" disabled={!unlocked || !on || Boolean(pending)} onClick={() => control.send('sim', 'stop')}>정지</button>
+        <button type="button" className="btn" disabled={on || Boolean(pending)} onClick={() => control.send('sim', 'start')}>가상 센서 시작</button>
+        <button type="button" className="btn" disabled={!on || Boolean(pending)} onClick={() => control.send('sim', 'stop')}>정지</button>
       </div>
-      <p className="muted" style={{ margin: '12px 0 0' }}>{unlocked ? '10분 뒤 저절로 꺼져요.' : '원격 제어에서 조작 비밀번호를 입력하면 쓸 수 있어요.'}</p>
+      <p className="muted" style={{ margin: '12px 0 0' }}>10분 뒤 저절로 꺼져요.</p>
     </Card>
   )
 }

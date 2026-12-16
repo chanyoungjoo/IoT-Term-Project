@@ -14,7 +14,7 @@ function setup(over = {}) {
     device: () => ({ online: w.online, value: w.value, at: w.at }),
     publish: async (t, p) => { if (w.broken) throw new Error('offline'); w.sent.push([t, JSON.parse(p).d]); },
   });
-  const ask = (body) => a.handle({ password: 'pw', ...body }, 'pw');
+  const ask = (body) => a.handle(body);
   const add = (device, action, at = w.now + 10 * MIN) => ask({ op: 'add', device, action, at, quote: '말한 문장' });
   const one = async () => (await ask({ op: 'list' })).body.schedules[0];
   return { w, a, ask, add, one };
@@ -95,10 +95,9 @@ test('서버를 다시 켜도 예약이 남고, 5분 넘게 지난 예약은 실
 });
 
 test('잘못된 요청은 저장하지 않는다', async () => {
-  const { w, a, ask, add } = setup();
+  const { w, ask, add } = setup();
   for (const [status, r] of [
-    [401, await a.handle({ op: 'list', password: 'x' }, 'pw')], [401, await a.handle(null, 'pw')],
-    [503, await a.handle({ op: 'list', password: '' }, '')],
+    [400, await ask(null)],
     [400, await add('purifier', 'open')], [400, await add('indoor', 'on')],
     [400, await add('purifier', 'on', w.now)], [400, await add('purifier', 'on', '9999999')], [400, await add('purifier', 'on', w.now + 25 * 60 * MIN)],
     [409, await ask({ op: 'cancel', id: 'x' })], [400, await ask({ op: 'drop' })],

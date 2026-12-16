@@ -55,7 +55,7 @@ airclass/
 - 화면 코드는 환경변수를 직접 읽지 않는다. `api.js`가 내보내는 `useDataMode()`, `setDataMode()`, `useLive()`로만 분기한다.
 - 라이브 데이터는 API 서버(EC2)의 `GET /api/live`에서 5초마다 받아 온다. 장치 값이 어떤 필드로 들어오는지는 `MQTT.md` 7번 매핑을 따른다. 응답 형태(약속)와 판정·수신 시각 계산은 `shared/live.js` 한 곳에 있다.
 - 라이브 모드의 메뉴·탭은 더미 모드와 같다. 실제 값이 있는 화면(현황·모니터링·장치 상태·설정)은 받은 값만 보여 주고, 아직 연결되지 않은 기능(AirChat 규칙 등록, 기록, 알림)은 **더미 대신 안내 문구나 잠긴 버튼**으로 보여 준다. 실제 데이터(명령·DB)를 연결할 때 하나씩 연다.
-- 라이브 모드의 장치 조작은 `shared/control.js` → `POST /api/control`로 보낸다. 서버의 `CONTROL_TOKEN`과 같은 비밀번호가 필요하고, 장치가 상태를 보고한 뒤에만 성공으로 보여 준다.
+- 라이브 모드의 장치 조작은 `shared/control.js` → `POST /api/control`로 보낸다. 장치가 상태를 보고한 뒤에만 성공으로 보여 준다. 비밀번호는 없다 (팀만 쓰는 시연용). **주소를 아는 누구나 조작할 수 있으므로** 팀 밖에 공개하려면 서버 로그인을 먼저 붙인다.
 - 라이브 모드의 AirChat 예약은 서버가 SQLite에 저장하고 실행한다 (`server/src/automation.js`, `POST /api/automation`). 사람이 시각을 정해 등록한 예약만 자동으로 실행하고, 창문도 포함한다.
 - **라이브 모드에서는 절대 더미 값으로 대체하지 않는다.** 값이 없거나 끊기면 "데이터 없음 · 마지막 수신 n분 전"처럼 표시한다.
 - 예외는 시연용 **가상 센서** 하나다 (`MQTT.md` 8-1번). 사람이 웹 '장치 제어'나 앱 '설정'에서 켰을 때만 라파가 센서 대신 값을 보내고, 화면은 `LIVE` 대신 "가상 센서"로 표시한다. 센서가 끊겼다고 자동으로 켜지 않는다.
@@ -160,7 +160,7 @@ airclass/
 - **EC2 (웹·앱·API):** `docker compose -f docker-compose.yml -f docker-compose.ec2.yml up -d --build` → `deploy/Dockerfile`이 웹 테스트·빌드 → 앱 웹 빌드 → nginx 이미지로 묶는다. `/`는 관리자 웹, `/app/`은 앱 웹 빌드, `/api/`는 API 서버.
 - **HTTPS:** No-IP 도메인으로 받은 인증서(`cert.crt`, `cert.key`)를 `CERT_DIR`(기본 `deploy/certs/`, 깃 제외)에 두면 `docker-compose.ec2.yml`이 nginx에 연결한다. 80은 443으로 넘긴다.
 - 라우팅 규칙은 `deploy/nginx.locations.conf` 한 곳에 있다 (HTTP용 `nginx.conf`, HTTPS용 `nginx.ec2.conf`가 같이 씀). 바꾸면 새로고침 처리(`try_files`)도 확인한다.
-- **API 서버:** `server/` → `api` 컨테이너(`deploy/api.Dockerfile`), nginx가 `/api/`를 프록시(분당 20회 제한, 5초마다 부르는 `/api/live`와 `/api/health`는 제한 없음). 같은 EC2의 io7 클라우드 브로커에는 `host.docker.internal`로 접속한다. 비밀값은 `server/.env`(깃 제외), 형식은 `server/.env.example`.
+- **API 서버:** `server/` → `api` 컨테이너(`deploy/api.Dockerfile`), nginx가 `/api/`를 프록시(분당 20회 제한, 예약 `/api/automation`은 분당 120회, 5초마다 부르는 `/api/live`와 `/api/health`는 제한 없음). 같은 EC2의 io7 클라우드 브로커에는 `host.docker.internal`로 접속한다. 비밀값은 `server/.env`(깃 제외), 형식은 `server/.env.example`.
 - **EC2 보안그룹:** 80·443 공개, 1883(MQTT 평문, 학교 라파 게이트웨이용)은 학교 공인 IP·관리자 IP만, 22·3000(io7 콘솔)·3003(Grafana)은 관리자 IP만. 8883(TLS)은 쓰지 않는다.
 - **학교 라즈베리파이 (io7 엣지):** io7 edge 게이트웨이를 EC2의 io7 클라우드(No-IP 도메인, 1883)에 연결한다. io7app(자동 제어)도 여기서 돈다. ESP32는 라파의 **내부 IP**로 접속한다.
 - HTTPS 없이 로컬에서 확인할 때는 `docker compose up -d --build` (80번만).

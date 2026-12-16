@@ -1,6 +1,5 @@
 // 실제 장치 조작 (웹·앱 공용, 라이브 모드): POST /api/control 로 명령을 보내고,
 // 장치가 보고한 상태(/api/live)가 바뀐 걸 확인해야 "성공"으로 본다. 화면만 먼저 바꾸지 않는다.
-// 비밀번호는 메모리에만 둔다 (새로고침·로그아웃하면 다시 입력).
 
 export const CONTROL_URL = '/api/control';
 export const CONFIRM_MS = 12000; // 이 시간 안에 장치 상태가 안 바뀌면 실패로 알린다
@@ -20,9 +19,8 @@ const ACTIONS = {
 // liveStore: createLiveStore()가 만든 저장소
 export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, confirmMs = CONFIRM_MS, checkMs = CHECK_MS }) {
   // pending: 확인 중인 장치('purifier' | 'window' | 'sim') | null, message: { ok, text } | null
-  const initial = { unlocked: false, pending: null, message: null };
+  const initial = { pending: null, message: null };
   let state = initial;
-  let password = null;
   let session = 0; // 로그아웃하면 바뀐다. 그 전에 보낸 요청의 결과는 버린다
   const listeners = new Set();
   const set = (patch) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
@@ -34,7 +32,7 @@ export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, conf
     try {
       const res = await (fetchFn ?? globalThis.fetch)(to, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ ...payload, password }),
+        body: JSON.stringify(payload),
       });
       const body = await res.json().catch(() => ({}));
       return { status: res.status, error: body.error, body };
@@ -48,29 +46,21 @@ export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, conf
   return {
     getState: () => state,
     subscribe(l) { listeners.add(l); return () => listeners.delete(l); },
-    unlock(pw) { password = pw; set({ unlocked: true, message: null }); }, // 맞는지는 첫 명령 때 서버가 확인한다
-    lock() { password = null; session += 1; state = initial; listeners.forEach((l) => l()); },
-    // 같은 비밀번호가 필요한 다른 요청 (예약). return { status, error, body }. 비밀번호가 틀리면 다시 잠근다
+    reset() { session += 1; state = initial; listeners.forEach((l) => l()); },
+    // 장치 상태를 확인하지 않는 다른 요청 (예약). return { status, error, body }
     async call(to, payload) {
-      if (!state.unlocked) return { status: 401, error: '조작 비밀번호를 입력해 주세요' };
       const mine = session;
       const r = await post(to, payload);
-      if (mine !== session) return { status: 0 }; // 그 사이 로그아웃함
-      if (r.status === 401) { password = null; set({ unlocked: false, message: { ok: false, text: r.error ?? '조작 비밀번호가 맞지 않아요' } }); }
-      return r;
+      return mine === session ? r : { status: 0 }; // 그 사이 로그아웃했으면 버린다
     },
     async send(device, action) {
-      if (!state.unlocked || state.pending) return;
+      if (state.pending) return;
       const mine = session;
       const act = ACTIONS[`${device}:${action}`];
-      const finish = (ok, text, more) => { if (mine === session) set({ pending: null, message: { ok, text }, ...more }); };
+      const finish = (ok, text) => { if (mine === session) set({ pending: null, message: { ok, text } }); };
       set({ pending: device, message: null });
 
       const { status, error } = await post(url, { device, action });
-      if (status === 401) {
-        if (mine === session) password = null;
-        return finish(false, error ?? '조작 비밀번호가 맞지 않아요', { unlocked: false });
-      }
       if (status === 429) return finish(false, '너무 자주 눌렀어요. 잠시 뒤 다시 눌러 주세요');
       if (status !== 200) return finish(false, error ?? '서버에 연결하지 못했어요');
 

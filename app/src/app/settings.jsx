@@ -58,7 +58,7 @@ export default function Settings() {
         </T>
       </Card></FadeIn>
 
-      {mode === 'live' && <FadeIn delay={130}><VirtualSensorCard onPassword={() => router.navigate('/control')} /></FadeIn>}
+      {mode === 'live' && <FadeIn delay={130}><VirtualSensorCard /></FadeIn>}
 
       {mode === 'dummy' && <FadeIn delay={130}><Card style={s.section}>
         <T w={600} size={13} color={C.textSub}>내 교실 관리</T>

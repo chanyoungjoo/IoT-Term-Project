@@ -63,7 +63,7 @@ sequenceDiagram
 
 ### `POST /api/automation` (AirChat 예약)
 
-모든 요청에 `password`(`CONTROL_TOKEN`)가 필요해요. 성공하면 항상 최신 목록(`schedules`)을 돌려줘요.
+성공하면 항상 최신 목록(`schedules`)을 돌려줘요.
 
 | `op` | 같이 보내는 값 | 하는 일 |
 |---|---|---|
@@ -110,7 +110,6 @@ cp .env.example .env    # .env는 .gitignore에 있어서 깃에 올라가지 �
 | `ANTHROPIC_API_KEY` | Claude Console에서 발급한 키 (**절대 커밋 금지**) | — |
 | `ANTHROPIC_MODEL` | 사용할 모델 | `claude-haiku-5-5` |
 | `DAILY_LIMIT` | 하루 최대 `/api/chat` 호출 수 (한국 자정 초기화) | `300` |
-| `CONTROL_TOKEN` | 웹·앱에서 장치를 조작할 때 입력하는 비밀번호 (**12자 이상, 절대 커밋 금지**). 없으면 조작이 꺼져요 | — |
 | `DB_PATH` | 예약을 저장하는 SQLite 파일. Docker에서는 `/data/airclass.db`(볼륨 `airclass-db`)로 정해져 있어요 | `airclass.db` |
 | `PORT` | 서버 포트 | `3000` |
 
