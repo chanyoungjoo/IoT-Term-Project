@@ -116,7 +116,8 @@ function HomeBody({ live }) {
         <FadeIn delay={100}>
           <WindowCard
             open={v.window?.open ?? false} online={v.window?.online} rec={v.windowRec} missing={!v.window}
-            onSet={(open) => { if (!live) setWindowOpen(roomId, open); }} // 라이브: 실제 명령(cmd) 연결 전이라 화면만 바꾸지 않는다
+            locked={!!live} // 라이브: 실제 명령(cmd) 연결 전이라 버튼을 잠근다
+            onSet={(open) => setWindowOpen(roomId, open)}
             note={live ? '창문 원격 제어는 엣지 서버 명령 연결 후에 열려요'
               : windowEdits[roomId] !== undefined ? `방금 창문을 ${windowEdits[roomId] ? '열었어요' : '닫았어요'}` : null}
           />

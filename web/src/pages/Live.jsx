@@ -1,9 +1,8 @@
 // 라이브 모드 화면: 엣지 서버가 보내 주는 실제 교실 1개의 값만 보여 준다.
 // 값이 없거나 끊기면 더미로 채우지 않고 "데이터 없음 · 마지막 수신 n분 전"을 표시한다.
-import { RadioTower, TriangleAlert } from 'lucide-react'
 import { THRESHOLDS } from '../../../shared/rules.js'
-import { useLive } from '../api.js'
-import { apiPmText, kstTime, weatherText } from '../../../shared/live.js'
+import LiveFrame from '../LiveFrame.jsx'
+import { apiPmText, kstTime, purifierText, weatherText, windowText } from '../../../shared/live.js'
 import { Card, Stat, StatusBadge } from '../ui.jsx'
 
 const fmt = (n) => n.toLocaleString('ko-KR')
@@ -11,28 +10,15 @@ const OUT_LABEL = { good: '보통', bad: '나쁨', unknown: '알 수 없음' }
 const SOURCE_LABEL = { sensor: '실외 센서 값', api: '공공 API 값 (센서 대신)', unknown: '받은 값 없음' }
 
 export default function Live() {
-  const live = useLive()
-  const v = live.view
+  return (
+    <LiveFrame emptyTitle="실시간 교실" title={(v) => v.room.name}>
+      {(v) => <LiveBody v={v} />}
+    </LiveFrame>
+  )
+}
 
-  // 아직 한 번도 받지 못함
-  if (!v) {
-    return (
-      <>
-        <PageHead sub={live.ageText} />
-        <Card>
-          <div className="live-empty" role="status">
-            <RadioTower size={40} aria-hidden color="var(--text-sub)" />
-            <h2>데이터 없음</h2>
-            <p>{live.ageText}</p>
-            <p className="muted">센서 ESP32와 엣지 서버(라즈베리파이)가 켜져 있는지 확인해 주세요.</p>
-            {live.error && <p className="muted">연결 오류: {live.error}</p>}
-          </div>
-        </Card>
-      </>
-    )
-  }
-
-  const { room, sensor, outdoor, purifier, window: win } = v
+function LiveBody({ v }) {
+  const { sensor, outdoor, purifier, window: win } = v
   // 실내 센서 미연결(sensor=null)이면 '센서 미연결', 센서 하나만 고장(값 하나만 null)이면 그 칸만 '데이터 없음'
   const has = (k) => sensor?.[k] != null
   const pmBad = has('pm25') && sensor.pm25 >= THRESHOLDS.indoorPm25Bad
@@ -43,16 +29,6 @@ export default function Live() {
 
   return (
     <>
-      <PageHead title={room.name} sub={live.ageText} />
-
-      {/* 받다가 끊김: 마지막 값은 보여 주되, 지금 값이 아니라는 걸 분명히 알린다 */}
-      {live.status === 'stale' && (
-        <div className="live-banner" role="alert">
-          <TriangleAlert size={18} aria-hidden />
-          새 값이 들어오지 않아요 · {live.ageText}. 아래는 마지막으로 받은 값이에요.
-        </div>
-      )}
-
       <div className="stats-row stats-4">
         <Stat label="실내 PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit={has('pm25') && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
           sub={subOf('pm25', `기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만`)} />
@@ -82,24 +58,13 @@ export default function Live() {
 
         <Card title="장치 상태">
           <dl className="live-rows">
-            <div><dt>공기청정기</dt><dd>{!purifier ? NO : purifier.online ? `${purifier.power ? '켜짐' : '꺼짐'} · ${purifier.mode === 'auto' ? '자동' : '수동'}` : '연결 끊김'}</dd></div>
-            <div><dt>창문</dt><dd>{!win ? NO : win.online ? (win.open ? '열림' : '닫힘') : '연결 끊김'}</dd></div>
+            <div><dt>공기청정기</dt><dd>{purifierText(purifier)}</dd></div>
+            <div><dt>창문</dt><dd>{windowText(win)}</dd></div>
             <div><dt>창문 추천</dt><dd>{v.windowRec ? v.windowRec.title : '없음'}</dd></div>
           </dl>
           <p className="muted" style={{ margin: '12px 0 0' }}>원격 제어는 엣지 서버 명령(cmd) 연결 후에 열려요.</p>
         </Card>
       </div>
     </>
-  )
-}
-
-function PageHead({ title = '실시간 교실', sub }) {
-  return (
-    <div className="page-head">
-      <div>
-        <h1 className="page-title">{title}</h1>
-        <p className="page-sub">실제 센서값 · {sub}</p>
-      </div>
-    </div>
   )
 }

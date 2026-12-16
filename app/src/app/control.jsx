@@ -1,7 +1,8 @@
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PurifierIcon } from '../PurifierIcon';
-import { getPurifier, getRoomView, SPEEDS } from '../api';
+import { getPurifier, getRoomView, SPEEDS, useLive } from '../api';
+import { LiveControl } from '../LiveTabs';
 import { useAppState } from '../store';
 import { C } from '../theme';
 import { useScrollTop } from '../useScrollTop';
@@ -10,6 +11,11 @@ import { FadeIn } from '../motion';
 import WindowCard from '../WindowCard';
 
 export default function Control() {
+  const live = useLive();
+  return live ? <LiveControl live={live} /> : <DemoControl />;
+}
+
+function DemoControl() {
   const scrollRef = useScrollTop(); // 탭에 들어올 때 항상 맨 위부터
   const insets = useSafeAreaInsets();
   const { roomId, demo, edits, setEdits, windowEdits, setWindowOpen } = useAppState();

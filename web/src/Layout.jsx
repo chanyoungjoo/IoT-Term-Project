@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Wind, LayoutGrid, House, Sun, Bell, SlidersHorizontal, LogOut, Radio } from 'lucide-react'
+import { Wind, LayoutGrid, House, Sun, Bell, SlidersHorizontal, LogOut } from 'lucide-react'
 import { controlLog, scenarios, getSnapshot, useDataMode, setDataMode } from './api.js'
 import Live from './pages/Live.jsx'
+import { LiveAlerts, LiveDevices, LiveMonitoring, LiveSettings } from './pages/LiveTabs.jsx'
 import { useAuth } from './auth/useAuth.js'
 import { Segmented } from './ui.jsx'
 
@@ -14,8 +15,8 @@ const NAV = [
   { to: '/settings', label: '설정', icon: SlidersHorizontal },
 ]
 
-// 라이브 모드: 실제 연결 교실 1개만 보여 준다. 다른 화면은 아직 더미 데이터를 쓰므로 숨긴다.
-const LIVE_NAV = [{ to: '/', label: '실시간 교실', icon: Radio }]
+// 라이브 모드: 메뉴는 같고, 내용은 실제로 받은 값만 쓰는 화면으로 바꾼다 (실제 연결 교실 1개).
+const LIVE_PAGES = { monitoring: LiveMonitoring, devices: LiveDevices, alerts: LiveAlerts, settings: LiveSettings }
 
 const hhmm = () => new Date().toTimeString().slice(0, 5)
 
@@ -30,6 +31,7 @@ export default function Layout() {
   const [log, setLog] = useState(controlLog)
   const snap = useMemo(() => getSnapshot(scenario, edits), [scenario, edits])
   const isLive = useDataMode() === 'live'
+  const LivePage = LIVE_PAGES[pathname.split('/')[1]] ?? Live
 
   const ctx = {
     snap, log,
@@ -53,7 +55,7 @@ export default function Layout() {
           {isLive && <span className="live-badge">LIVE</span>}
         </div>
         <nav className="nav" aria-label="주 메뉴">
-          {(isLive ? LIVE_NAV : NAV).map(({ to, label, icon: Icon }) => (
+          {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} end={to === '/'}>
               <Icon size={20} aria-hidden />
               {label}
@@ -91,7 +93,7 @@ export default function Layout() {
       <main className="main">
         {/* 경로가 바뀔 때마다 다시 마운트해 진입 애니메이션을 재생 */}
         <div className="page" key={pathname}>
-          {isLive ? <Live /> : <Outlet context={ctx} />}
+          {isLive ? <LivePage logout={logout} /> : <Outlet context={ctx} />}
         </div>
       </main>
     </div>

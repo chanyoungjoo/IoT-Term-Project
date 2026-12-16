@@ -55,7 +55,7 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByText('아직 받은 데이터가 없어요').first()).toBeVisible()
     await expect(page.locator('.live-badge')).toHaveText('LIVE')
     // 더미 화면·시나리오가 섞이지 않는다
-    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(['실시간 교실'])
+    await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link')).toHaveText(['대시보드', '교실별 모니터링', '장치 제어', '알림 이력', '설정'])
     await expect(page.getByText('시연용 시나리오')).toHaveCount(0)
     await expect(page.getByText('2학년 4반')).toHaveCount(0)
   })
@@ -81,6 +81,24 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByText('방금 받았어요')).toBeVisible()
     await expect(page.getByText('공기청정기로 정화하고 있어요')).toBeVisible() // PM2.5 42 ≥ 35 → 규칙 1
     await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('메뉴마다 실제 값만 보이고, 제어 버튼은 잠겨 있다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    await webLive(page)
+    const menu = (name) => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name }).click()
+    await menu('교실별 모니터링')
+    await expect(page.getByRole('row')).toHaveCount(2) // 머리글 + 실제 교실 1개
+    await expect(page.getByRole('row', { name: /미니어처 교실/ })).toContainText('1,234ppm')
+    await menu('장치 제어')
+    await expect(page.getByRole('button', { name: '공기청정기 켜기' })).toBeDisabled()
+    await expect(page.getByRole('button', { name: '창문 닫기' })).toBeDisabled()
+    await menu('알림 이력')
+    await expect(page.getByRole('heading', { name: '저장된 알림이 없어요' })).toBeVisible()
+    await menu('설정')
+    await expect(page.getByRole('heading', { name: '판단 기준값' })).toBeVisible()
+    await page.getByRole('main').getByRole('button', { name: '로그아웃' }).click()
+    await expect(page).toHaveURL(/\/login/)
   })
 
   test('값이 바뀌면 다시 받아 온다', async ({ page }) => {
@@ -137,11 +155,11 @@ test.describe('사용자 앱 (라이브)', () => {
     await page.getByRole('tab', { name: '홈' }).click()
   }
 
-  test('아직 받은 값이 없으면 "데이터 없음", 탭은 홈·설정만', async ({ page }) => {
+  test('아직 받은 값이 없으면 "데이터 없음", 탭은 시연 모드와 같다', async ({ page }) => {
     await serveLive(page, {})
     await appLogin(page)
     await expect(page.getByText('데이터 없음', { exact: true })).toBeVisible()
-    await expect(page.getByRole('tab')).toHaveText(['홈', '설정'])
+    await expect(page.getByRole('tab')).toHaveText(['홈', '제어', 'AirChat', '기록', '설정'])
   })
 
   test('받은 실제 값만 보이고 시연 전환은 숨긴다', async ({ page }) => {
@@ -153,6 +171,20 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(v('1,234')).toBeVisible()
     await expect(v('방금 받았어요')).toBeVisible()
     await expect(page.getByText('시연용 상태 전환')).toHaveCount(0)
+  })
+
+  test('제어는 실제 상태만, AirChat·기록은 더미 대신 안내', async ({ page }) => {
+    await serveLive(page, () => payload())
+    await appLogin(page)
+    const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
+    await page.getByRole('tab', { name: '제어' }).click()
+    await expect(page.getByText('미니어처 교실 · 방금 받았어요').filter({ visible: true })).toBeVisible()
+    await expect(page.getByRole('radio', { name: '창문 열기' })).toBeDisabled()
+    await expect(page.getByRole('switch', { name: '공기청정기 전원' })).toBeDisabled()
+    await page.getByRole('tab', { name: 'AirChat' }).click()
+    await expect(v('아직 실제 센서와 연결되지 않았어요')).toBeVisible()
+    await page.getByRole('tab', { name: '기록' }).click()
+    await expect(v('저장된 기록이 없어요')).toBeVisible()
   })
 
   test('실내 센서 미연결: 숫자 대신 "-", 창문 버튼은 비활성화, 날씨 한 줄', async ({ page }) => {

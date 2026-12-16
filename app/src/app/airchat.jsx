@@ -5,7 +5,9 @@ import { Animated, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Clock, Send } from 'lucide-react-native';
-import { currentTeacher, getPurifier, getRoomView } from '../api';
+import { currentTeacher, getPurifier, getRoomView, useDataMode } from '../api';
+import { AirChatIcon } from '../AirChatIcon';
+import { LivePending } from '../LiveTabs';
 import { useAppState } from '../store';
 import { C, FONT, GRAD, shadow } from '../theme';
 import { Gradient } from '../Gradient';
@@ -18,6 +20,15 @@ import { KEYBOARD_EASING, useKeyboard } from '../useKeyboard';
 const TAB_BAR = 74; // 떠 있는 탭바 높이 (여백 포함)
 
 export default function AirChat() {
+  // 라이브: 대화가 아직 시연 교실 값·기록을 쓰므로, 실제 값과 섞이지 않게 안내만 보여 준다
+  if (useDataMode() === 'live') {
+    return <LivePending title="AirChat" icon={AirChatIcon} heading="아직 실제 센서와 연결되지 않았어요"
+      desc={'지금은 시연 데이터에서 대화할 수 있어요.\n설정 탭에서 데이터를 바꿔 주세요.'} />;
+  }
+  return <DemoAirChat />;
+}
+
+function DemoAirChat() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const reduced = useReducedMotion();

@@ -1,6 +1,7 @@
 // 창문 카드 (반자동 제어): 현재 상태 + Rule 엔진 추천 + 원탭 실행
 // 시스템은 추천만 하고, 실제로 여닫는 건 사람이 버튼을 눌러서 한다 (학생 안전).
 // compact: 제어 탭처럼 [열기][닫기] 두 버튼으로 보여 줄 때
+// locked: 상태는 보여 주되 버튼만 잠글 때 (라이브 모드, 실제 명령 연결 전)
 // missing: 라이브 모드에서 창문 장치가 아직 연결되지 않음(null) → '센서 미연결', 버튼 비활성화
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -42,8 +43,9 @@ const TONE = {
   },
 };
 
-export default function WindowCard({ open, online: on = true, rec, onSet, note, compact, missing }) {
+export default function WindowCard({ open, online: on = true, rec, onSet, note, compact, missing, locked }) {
   const online = on && !missing;
+  const canPress = online && !locked;
   const t = TONE[rec ? rec.action : 'calm'];
   const state = missing ? '센서 미연결' : !online ? '연결이 끊겼어요' : open ? '열려 있어요' : '닫혀 있어요';
   const caption = note || (rec ? '누르면 교실 창문이 바로 움직여요' : '지금은 추천이 없어요. 필요하면 직접 여닫을 수 있어요');
@@ -82,12 +84,12 @@ export default function WindowCard({ open, online: on = true, rec, onSet, note, 
 
       {compact ? (
         <View style={s.pair} accessibilityRole="radiogroup" accessibilityLabel="창문 열기 닫기">
-          <PairButton label="열기" on={open} hint={rec?.action === 'open'} disabled={!online} onPress={() => onSet(true)} />
-          <PairButton label="닫기" on={!open} hint={rec?.action === 'close'} disabled={!online} onPress={() => onSet(false)} dark />
+          <PairButton label="열기" on={open} hint={rec?.action === 'open'} disabled={!canPress} onPress={() => onSet(true)} />
+          <PairButton label="닫기" on={!open} hint={rec?.action === 'close'} disabled={!canPress} onPress={() => onSet(false)} dark />
         </View>
       ) : (
         <PressScale
-          onPress={() => onSet(!open)} disabled={!online} style={[s.btn, { backgroundColor: t.btnBg, opacity: online ? 1 : 0.5 }]}
+          onPress={() => onSet(!open)} disabled={!canPress} style={[s.btn, { backgroundColor: t.btnBg, opacity: canPress ? 1 : 0.5 }]}
           accessibilityRole="button" accessibilityLabel={open ? '창문 닫기' : '창문 열기'}
         >
           <T w={800} size={16} color={t.btnFg}>{open ? '창문 닫기' : '창문 열기'}</T>

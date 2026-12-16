@@ -69,6 +69,18 @@ export function liveView(data) {
   };
 }
 
+// 장치 상태 한 줄 (웹·앱 공용). 모드를 아직 모르면(null) 지어내지 않고 뺀다
+export function purifierText(p) {
+  if (!p) return '센서 미연결';
+  if (!p.online) return '연결 끊김';
+  const mode = { auto: ' · 자동', manual: ' · 수동' }[p.mode] ?? '';
+  return `${p.power ? '켜짐' : '꺼짐'}${mode}`;
+}
+export function windowText(w) {
+  if (!w) return '센서 미연결';
+  return !w.online ? '연결 끊김' : w.open ? '열림' : '닫힘';
+}
+
 // 기상청 강수형태(PTY) 코드 → 글자
 const RAIN_TYPES = { 0: '강수 없음', 1: '비', 2: '비/눈', 3: '눈', 5: '빗방울', 6: '빗방울눈날림', 7: '눈날림' };
 export const rainText = (code) => RAIN_TYPES[code] ?? '강수 정보 없음';
