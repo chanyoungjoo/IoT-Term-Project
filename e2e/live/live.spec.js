@@ -97,7 +97,8 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.locator('.stat', { hasText: '실내 PM2.5' })).toContainText('42')
     await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('1,234')
     await expect(page.getByText('방금 받았어요')).toBeVisible()
-    await expect(page.getByText('공기청정기로 정화하고 있어요')).toBeVisible() // PM2.5 42 ≥ 35 → 규칙 1
+    await expect(page.getByRole('heading', { name: '실내 미세먼지가 높아요' })).toBeVisible() // PM2.5 42 ≥ 35 → 규칙 1
+    await expect(page.getByText('공기청정기가 꺼져 있어요.')).toBeVisible() // 꺼져 있는데 '정화하고 있어요'라고 하지 않는다
     await expect(page.getByRole('alert')).toHaveCount(0)
   })
 
@@ -106,7 +107,7 @@ test.describe('관리자 웹 (라이브)', () => {
     await webLive(page)
     const menu = (name) => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name }).click()
     await menu('교실별 모니터링')
-    await expect(page.getByRole('row')).toHaveCount(2) // 머리글 + 실제 교실 1개
+    await expect(page.getByRole('table').first().getByRole('row')).toHaveCount(2) // 머리글 + 실제 교실 1개
     await expect(page.getByRole('row', { name: /미니어처 교실/ })).toContainText('1,234ppm')
     await menu('장치 제어')
     await expect(page.getByRole('button', { name: '공기청정기 켜기' })).toBeEnabled()
@@ -133,7 +134,7 @@ test.describe('관리자 웹 (라이브)', () => {
     board.reject = null
     await on.click()
     await expect(page.getByText('명령을 보내고 장치를 확인하고 있어요')).toBeVisible()
-    await expect(page.locator('.live-rows', { hasText: '공기청정기' })).toContainText('꺼짐') // 보고 전에는 화면이 먼저 바뀌지 않는다
+    await expect(page.locator('.device-card', { hasText: '공기청정기' })).toContainText('꺼짐') // 보고 전에는 화면이 먼저 바뀌지 않는다
     board.power = true
     await expect(page.getByText('공기청정기를 켰어요')).toBeVisible()
     expect(sent.at(-1)).toEqual({ device: 'purifier', action: 'on' })
@@ -181,7 +182,7 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByText('실내 센서 연결을 기다리는 중이에요')).toBeVisible()
     await expect(page.getByText('측정 중단: 통신장애 · 종로구 (오후 3:00)')).toBeVisible() // UTC 06시 → 한국 시간
     await expect(page.getByText('기온 3.7°C · 습도 92% · 비 (오후 3:00)')).toBeVisible()
-    await expect(page.locator('.live-rows', { hasText: '공기청정기' })).toContainText('센서 미연결')
+    await expect(page.locator('.device-card', { hasText: '공기청정기' })).toContainText('센서 미연결')
     await expect(page.getByRole('alert')).toHaveCount(0) // 실내 측정 시각이 없어도 수신 시각 기준으로 '끊김' 아님
   })
 
@@ -230,7 +231,9 @@ test.describe('사용자 앱 (라이브)', () => {
     const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
     await expect(v('미니어처 교실')).toBeVisible()
     await expect(v('LIVE')).toBeVisible()
-    await expect(v('1,234')).toBeVisible()
+    await expect(page.getByLabel('실내 CO₂ 1,234, 환기 필요')).toBeVisible()
+    await expect(page.getByLabel('실내 PM2.5 42, 나쁨')).toBeVisible()
+    await expect(page.getByLabel(/^실외 PM2\.5 \d+, /)).toBeVisible() // 안과 밖이 같이 보인다
     await expect(v('방금 받았어요')).toBeVisible()
     await expect(page.getByText('시연용 상태 전환')).toHaveCount(0)
   })
@@ -355,7 +358,7 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(v('미니어처 교실')).toBeVisible()
     await expect(page.getByText('기다리는 중이에요').filter({ visible: true }).first()).toBeVisible()
     await expect(page.getByText('측정 중단: 통신장애', { exact: false }).filter({ visible: true }).first()).toBeVisible()
-    await expect(page.getByText('3.7°C · 습도 92% · 비', { exact: false }).filter({ visible: true }).first()).toBeVisible()
+    await expect(page.getByText('3.7°C · 비', { exact: false }).filter({ visible: true }).first()).toBeVisible()
     await expect(v('센서 미연결')).toBeVisible()
     await expect(page.getByRole('button', { name: '창문 열기' })).toBeDisabled()
   })

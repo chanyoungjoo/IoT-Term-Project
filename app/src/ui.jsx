@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Animated, Switch as RNSwitch, Text, View, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useDataMode } from './api';
 import { Bell, Wind } from 'lucide-react-native';
 import { C, FONT, LEVEL, shadow } from './theme';
 import { CountText } from './textMotion';
@@ -91,6 +92,7 @@ export function MetricCard({ icon: Icon, label, value, unit, level, levelText, r
 // 로고 + 알림 버튼. 히어로 위에서는 tint(글자색), markBg/markFg(로고), bubble(알림 버튼 배경)을 바꾼다.
 export function Header({ tint = C.text, markBg = C.primary, markFg = '#fff', bubble = C.surface }) {
   const router = useRouter();
+  const hasNew = useDataMode() === 'dummy'; // 실제 알림은 아직 저장하지 않아서 '새 알림'이 있을 수 없다
   return (
     <View style={s.header}>
       <View style={s.logo}>
@@ -101,10 +103,10 @@ export function Header({ tint = C.text, markBg = C.primary, markFg = '#fff', bub
       </View>
       <PressScale
         onPress={() => router.navigate('/forecast')} scaleTo={0.9} style={[s.bell, { backgroundColor: bubble }]}
-        accessibilityRole="button" accessibilityLabel="알림 보기, 새 알림 있음"
+        accessibilityRole="button" accessibilityLabel={hasNew ? '알림 보기, 새 알림 있음' : '알림 보기'}
       >
         <Bell size={20} color={tint} />
-        <View style={s.dot} />
+        {hasNew && <View style={s.dot} />}
       </PressScale>
     </View>
   );

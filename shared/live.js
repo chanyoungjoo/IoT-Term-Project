@@ -65,10 +65,20 @@ export function liveView(data) {
     outSource: pm.source, // 'sensor' | 'api' | 'unknown'
     outState,
     judge: sensor ? judgeRoom(sensor) : null,
-    decision: sensor ? decide({ sensor, outdoor: outState, purifierMode: purifier?.mode }) : null,
+    decision: sensor ? withPurifier(decide({ sensor, outdoor: outState, purifierMode: purifier?.mode }), purifier) : null,
     windowRec: sensor && window?.online ? recommendWindow({ sensor, outdoor: outState, windowOpen: window.open }) : null,
     isDemo: false,
     virtual: data.virtual === true,
+  };
+}
+
+// 규칙 1(PM2.5 높음)인데 공기청정기가 실제로 켜져 있지 않으면 "정화하고 있어요" 대신 사실대로 말한다
+function withPurifier(decision, purifier) {
+  if (decision.rule !== 1 || (purifier?.online && purifier.power)) return decision;
+  return {
+    ...decision,
+    title: '실내 미세먼지가 높아요',
+    message: purifier?.online ? '공기청정기가 꺼져 있어요.' : '공기청정기가 연결되지 않아 켤 수 없어요.',
   };
 }
 

@@ -110,4 +110,11 @@ assert.equal(m.get(), 'dummy')
 assert.equal(changed, 1)
 assert.equal(createModeStore().get(), 'dummy') // 값이 없으면 더미
 
+// 7) PM2.5가 높아도 공기청정기가 켜져 있을 때만 "정화하고 있어요"라고 말한다
+const dusty = (purifier) => liveView({ ...sample, purifier, room: { ...sample.room, sensor: { ...sample.room.sensor, pm25: 42 } } }).decision
+assert.match(dusty({ ...sample.purifier, online: true, power: true }).title, /정화하고 있어요/)
+assert.match(dusty({ ...sample.purifier, online: true, power: false }).message, /꺼져 있어요/)
+assert.match(dusty({ ...sample.purifier, online: false, power: true }).message, /연결되지 않아/)
+assert.match(dusty(null).message, /연결되지 않아/)
+
 console.log('live ok')
