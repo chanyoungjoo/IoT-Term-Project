@@ -78,7 +78,7 @@ export function decide({ sensor, outdoor, purifierMode = 'auto' }) {
     result = {
       rule: 1, purifier: 'on', notify: null,
       title: '공기청정기로 정화하고 있어요',
-      message: '실내 PM2.5가 35 이상이에요. 35 아래로 내려가면 자동으로 꺼져요.',
+      message: 'PM2.5가 35 이상이에요. 30 아래면 자동으로 꺼져요.',
     };
   } else if (co2High && !outBad) {
     result = {
@@ -98,7 +98,7 @@ export function decide({ sensor, outdoor, purifierMode = 'auto' }) {
     result = {
       rule: 5, purifier: 'off', notify: null,
       title: '공기가 깨끗해요',
-      message: '모든 수치가 기준 안에 있어요. 공기청정기는 절전 대기 중이에요.',
+      message: '모든 수치가 기준 안에 있어요.',
     };
   }
 

@@ -1,23 +1,27 @@
 import { useEffect } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronDown, Cloud, Thermometer, Droplet, RadioTower, TriangleAlert } from 'lucide-react-native';
-import { MaskIcon } from '../MaskIcon';
+import { ChevronDown, Thermometer, Droplet, RadioTower, TriangleAlert } from 'lucide-react-native';
 import { THRESHOLDS } from '../../../shared/rules';
-import { weatherText } from '../../../shared/live';
+import { rainText } from '../../../shared/live';
 import { currentTeacher, getRoomView, school, useControl, useLive, control } from '../api';
 import { useAppState } from '../store';
 import { C, GRAD, HERO, LEVEL } from '../theme';
 import { useScrollTop } from '../useScrollTop';
 import { Gradient } from '../Gradient';
 import { T, Card, Header, MetricCard, Segmented } from '../ui';
-import { FadeIn, PressScale, useAnimatedColor, useAnimatedTo } from '../motion';
+import { FadeIn, PressScale, useAnimatedColor } from '../motion';
 import WindowArt from '../WindowArt';
 import { CountText, SwapText } from '../textMotion';
 import WindowCard from '../WindowCard';
 
 const fmt = (n) => n.toLocaleString('ko-KR');
 const inRange = (v, [lo, hi]) => v >= lo && v <= hi;
+// 바깥 카드 아랫줄: 날씨. 실외값이 없고 공공 API가 이유(통신장애 등)를 알려 주면 그 이유를 보여 준다
+const outdoorNote = (o, pm) => {
+  const weather = o?.weather ? `${o.weather.temperature ?? '-'}°C · ${rainText(o.weather.rainType)}` : '날씨 정보 없음';
+  return pm == null && o?.api?.pm25Flag ? `측정 중단: ${o.api.pm25Flag}\n${weather}` : weather;
+};
 const floorText = (room) => (room.floor === 's' ? '특별실' : `${school.building} ${room.floor}층`);
 
 export default function Home() {
@@ -81,25 +85,28 @@ function HomeBody({ live }) {
           </View>
         )}
 
-        {/* 숫자 카드(같은 폭) · 창문 그림 · 숫자 카드. 카드 폭이 같아서 숫자 길이가 달라져도 창문은 항상 가운데 */}
+        {/* 교실 안 · 창문 · 바깥: 창문을 경계로 같은 크기의 PM2.5가 마주 본다. 폭이 같아서 창문은 항상 가운데 */}
         <View style={s.compare}>
-          <HeroMetric hero={hero} label="실내 CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit="ppm" bad={co2Lv === 'warn'}
-            status={!has('co2') ? noText : co2Lv === 'warn' ? '환기 필요' : '양호'} extra={has('co2') ? null : noText} />
+          <HeroSide hero={hero} title="교실 안" label="실내 PM2.5" value={has('pm25') ? sensor.pm25 : '-'} bad={pmLv === 'bad'}
+            status={!has('pm25') ? noText : pmLv === 'bad' ? '나쁨' : '양호'}>
+            <View style={s.center} accessible accessibilityLabel={`실내 CO₂ ${has('co2') ? fmt(sensor.co2) : '-'}, ${!has('co2') ? noText : co2Lv === 'warn' ? '환기 필요' : '양호'}`}>
+              <T w={700} size={15} color={hero.fg} style={s.centerText} numberOfLines={1}>{has('co2') ? `CO₂ ${fmt(sensor.co2)}` : 'CO₂ -'}<T size={11} color={hero.sub}>{has('co2') ? ' ppm' : ''}</T></T>
+              {co2Lv === 'warn' && <HeroChip hero={hero} text="환기 필요" />}
+            </View>
+          </HeroSide>
           <WindowArt rule={rule} color={hero.fg} bg={hero.bg} />
-          <HeroMetric hero={hero} label="실외 PM2.5" value={outPm ?? '-'} unit="㎍/㎥" bad={outState === 'bad'}
-            status={outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'}
-            extra={[
-              outPm == null && v.outdoor?.api?.pm25Flag ? `측정 중단: ${v.outdoor.api.pm25Flag}` : null, // 공공 API Flag(통신장애 등)
-              weatherText(v.outdoor?.weather).replace('기온 ', ''),
-            ].filter(Boolean).join('\n')} />
+          <HeroSide hero={hero} title="바깥" label="실외 PM2.5" value={outPm ?? '-'} bad={outState === 'bad'}
+            status={outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'}>
+            <T w={600} size={12} color={hero.sub} style={s.centerText}>{outdoorNote(v.outdoor, outPm)}</T>
+          </HeroSide>
         </View>
 
         {/* 제목·설명 (가운데 정렬). 상태가 바뀌면 이전 문구는 위로, 새 문구는 아래에서 올라옴 (textMotion.jsx) */}
         <View style={{ marginTop: 20 }}>
-          <SwapText w={800} size={26} color={hero.fg} style={[s.center, { lineHeight: 34 }]} lineBreakStrategyIOS="hangul-word" accessibilityRole="header">
+          <SwapText w={800} size={26} color={hero.fg} style={[s.centerText, { lineHeight: 34 }]} lineBreakStrategyIOS="hangul-word" accessibilityRole="header">
             {title}
           </SwapText>
-          <SwapText size={15} color={hero.sub} style={[s.center, { lineHeight: 22 }]} containerStyle={{ marginTop: 6 }} lineBreakStrategyIOS="hangul-word">
+          <SwapText size={15} color={hero.sub} style={[s.centerText, { lineHeight: 22 }]} containerStyle={{ marginTop: 6 }} lineBreakStrategyIOS="hangul-word">
             {message}
           </SwapText>
         </View>
@@ -125,16 +132,6 @@ function HomeBody({ live }) {
         </FadeIn>
         <FadeIn delay={120}>
           <View style={s.row}>
-            <MetricCard icon={Cloud} label="CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit="ppm" level={has('co2') ? co2Lv : 'none'}
-              levelText={!has('co2') ? noText : co2Lv === 'warn' ? '환기 필요' : '양호'} ratio={has('co2') ? sensor.co2 / (THRESHOLDS.co2High * 1.6) : 0}
-              mark={1 / 1.6} caption={`기준 ${fmt(THRESHOLDS.co2High)}ppm`} />
-            <MetricCard icon={MaskIcon} label="PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit="㎍/㎥" level={has('pm25') ? pmLv : 'none'}
-              levelText={!has('pm25') ? noText : pmLv === 'bad' ? '나쁨' : '양호'} ratio={has('pm25') ? sensor.pm25 / (THRESHOLDS.indoorPm25Bad * 1.6) : 0}
-              mark={1 / 1.6} caption={`기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥`} />
-          </View>
-        </FadeIn>
-        <FadeIn delay={190}>
-          <View style={s.row}>
             <MetricCard icon={Thermometer} label="온도" value={has('temperature') ? sensor.temperature.toFixed(1) : '-'} unit="°C"
               level={!has('temperature') ? 'none' : tempOk ? 'ok' : 'warn'} levelText={!has('temperature') ? noText : tempOk ? '양호' : '확인'} ratio={has('temperature') ? sensor.temperature / 35 : 0}
               caption={`적정 ${THRESHOLDS.comfortTemp.join('~')}°C`} />
@@ -142,20 +139,6 @@ function HomeBody({ live }) {
               level={!has('humidity') ? 'none' : humOk ? 'ok' : 'warn'} levelText={!has('humidity') ? noText : humOk ? '양호' : '확인'} ratio={has('humidity') ? sensor.humidity / 100 : 0}
               caption={`적정 ${THRESHOLDS.comfortHumidity.join('~')}%`} />
           </View>
-        </FadeIn>
-        <FadeIn delay={330}>
-          <Card>
-            <T w={700} size={17}>실내·외 PM2.5 비교</T>
-            <CompareBar label="교실 안" value={sensor?.pm25} level={pmLv} />
-            <CompareBar label="바깥" value={outPm} level={outState === 'bad' ? 'bad' : 'ok'} />
-            <T size={13} color={C.textSub} style={{ marginTop: 10 }}>
-              {!sensor ? '실내 센서가 연결되면 비교할 수 있어요.'
-                : !has('pm25') ? '교실 안 PM2.5 값을 아직 받지 못했어요.'
-                : outPm == null ? '바깥 값을 아직 받지 못했어요.'
-                : outPm > sensor.pm25 ? `바깥이 교실보다 ${outPm - sensor.pm25}㎍/㎥ 더 탁해요.`
-                : `교실이 바깥보다 ${sensor.pm25 - outPm}㎍/㎥ 더 탁해요.`}
-            </T>
-          </Card>
         </FadeIn>
         {!live && <FadeIn delay={400}>
           <Card style={{ gap: 10 }}>
@@ -179,9 +162,9 @@ function LiveEmpty({ live }) {
       <View style={s.emptyBox} accessibilityRole="summary">
         <RadioTower size={44} color={C.textSub} />
         <View style={s.liveBadge}><T w={800} size={11} color="#fff">LIVE</T></View>
-        <T w={800} size={24} style={s.center}>데이터 없음</T>
-        <T size={15} color={C.textSub} style={s.center}>{live.ageText}</T>
-        <T size={13} color={C.textSub} style={[s.center, { lineHeight: 20 }]} lineBreakStrategyIOS="hangul-word">
+        <T w={800} size={24} style={s.centerText}>데이터 없음</T>
+        <T size={15} color={C.textSub} style={s.centerText}>{live.ageText}</T>
+        <T size={13} color={C.textSub} style={[s.centerText, { lineHeight: 20 }]} lineBreakStrategyIOS="hangul-word">
           센서와 엣지 서버(라즈베리파이)가 켜져 있는지 확인해 주세요.
         </T>
       </View>
@@ -189,38 +172,30 @@ function LiveEmpty({ live }) {
   );
 }
 
-function CompareBar({ label, value, level }) {
-  const max = THRESHOLDS.outdoorPm25Bad * 2;
-  const fill = useAnimatedTo(Math.min(1, (value ?? 0) / max), { from: 0, duration: 900, delay: 400 });
+// 히어로 한쪽 (반투명 카드): 자리 이름 / PM2.5 숫자 / 상태 / 구분선 / 보조 정보(CO₂·날씨)
+function HeroSide({ hero, title, label, value, bad, status, children }) {
   return (
-    <View style={s.cmpRow} accessible accessibilityLabel={`${label} PM2.5 ${value ?? '알 수 없음'}`}>
-      <T size={14} color={C.textSub} style={{ width: 52 }}>{label}</T>
-      <View style={s.cmpTrack}>
-        <Animated.View style={[s.cmpFill, { width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }), backgroundColor: LEVEL[level].bar }]} />
+    <View style={[s.side, { backgroundColor: hero.glass }]}>
+      <T w={700} size={14} color={hero.fg}>{title}</T>
+      <View style={s.center} accessible accessibilityLabel={`${label} ${value}, ${status}`}>
+        <T w={600} size={12} color={hero.sub} style={{ marginTop: 6 }}>PM2.5</T>
+        <View style={s.valueRow}>
+          <CountText w={800} size={34} color={hero.fg} numberOfLines={1} value={value} />
+          <T w={600} size={11} color={hero.sub} style={s.unit}>㎍/㎥</T>
+        </View>
+        {bad ? <HeroChip hero={hero} text={status} /> : <T w={600} size={12} color={hero.sub}>{status}</T>}
       </View>
-      <T w={700} size={15} style={{ width: 36, textAlign: 'right' }}>{value ?? '-'}</T>
+      <View style={[s.sideLine, { backgroundColor: hero.sub }]} />
+      <View style={s.sideFoot}>{children}</View>
     </View>
   );
 }
 
-// 히어로 숫자 카드 (반투명, 가운데 정렬): 라벨 / 숫자 / 상태 칩
-// extra: 카드 맨 아래 작은 한 줄 (실외: 날씨, 실내 미연결: '센서 미연결'). 카드 폭은 그대로라 창문 그림은 가운데 유지
-function HeroMetric({ hero, label, value, unit, bad, status, extra }) {
+// 기준을 넘은 값에만 붙는 반전색 칩
+function HeroChip({ hero, text }) {
   return (
-    <View style={[s.metricCard, { backgroundColor: hero.glass }]} accessible accessibilityLabel={`${label} ${value}, ${status}${extra && extra !== status ? `, ${extra}` : ''}`}>
-      <T w={600} size={13} color={hero.sub} numberOfLines={1}>{label}</T>
-      {/* 숫자 + 단위를 한 줄에 (단위는 항상 표시) */}
-      <View style={s.valueRow}>
-        <CountText w={800} size={28} color={hero.fg} numberOfLines={1} value={value} />
-        <T w={600} size={12} color={hero.sub} style={s.unit}>{unit}</T>
-      </View>
-      {/* 기준을 넘은 숫자에만 반전색 칩 */}
-      {bad ? (
-        <View style={[s.miniChip, { backgroundColor: hero.fg, alignSelf: 'center', marginTop: 2 }]}>
-          <T w={700} size={12} color={hero.bg} numberOfLines={1}>{status}</T>
-        </View>
-      ) : null}
-      {extra ? <T size={11} color={hero.sub} numberOfLines={3} style={[s.center, { marginTop: 2 }]}>{extra}</T> : null}
+    <View style={[s.miniChip, { backgroundColor: hero.fg }]}>
+      <T w={700} size={12} color={hero.bg} numberOfLines={1}>{text}</T>
     </View>
   );
 }
@@ -229,12 +204,14 @@ const s = StyleSheet.create({
   hero: { paddingHorizontal: 20, paddingBottom: 52 },
   roomPick: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, marginTop: 8 },
   compare: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 22 },
-  // 반투명 숫자 카드: 양쪽 같은 폭(flex: 1), 안의 내용은 가운데 정렬
+  side: { flex: 1, alignSelf: 'stretch', alignItems: 'center', borderRadius: 18, paddingHorizontal: 6, paddingVertical: 12 },
+  sideLine: { alignSelf: 'stretch', height: 1, marginHorizontal: 10, marginVertical: 9, opacity: 0.35 },
+  sideFoot: { flex: 1, justifyContent: 'center' },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'center' },
-  unit: { marginLeft: 3 },
-  metricCard: { flex: 1, alignSelf: 'stretch', justifyContent: 'center', alignItems: 'center', gap: 2, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 11 },
-  center: { textAlign: 'center' },
-  miniChip: { alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, marginTop: 4 },
+  unit: { marginLeft: 2 },
+  center: { alignItems: 'center' },
+  centerText: { textAlign: 'center' },
+  miniChip: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 999, marginTop: 2 },
   // 히어로 위로 올라오는 시트: 위쪽 모서리만 둥글게, 카드는 이 시트 안에 놓인다
   body: { paddingHorizontal: 16, paddingTop: 20, marginTop: -28, gap: 12, backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   row: { flexDirection: 'row', gap: 12 },
@@ -242,7 +219,4 @@ const s = StyleSheet.create({
   liveBadge: { backgroundColor: '#e03131', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
   staleCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: LEVEL.warn.bg },
   emptyBox: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, paddingBottom: 120 },
-  cmpRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
-  cmpTrack: { flex: 1, height: 10, borderRadius: 5, backgroundColor: '#eef1f7', overflow: 'hidden' },
-  cmpFill: { height: '100%', borderRadius: 5 },
 });

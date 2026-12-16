@@ -18,7 +18,7 @@ const ACTIONS = {
 
 // liveStore: createLiveStore()가 만든 저장소
 export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, confirmMs = CONFIRM_MS, checkMs = CHECK_MS }) {
-  // pending: 확인 중인 장치('purifier' | 'window' | 'sim') | null, message: { ok, text } | null
+  // pending: 확인 중인 장치('purifier' | 'window' | 'sim') | null, message: { ok, text } | null, device: 마지막으로 조작한 장치
   const initial = { pending: null, message: null };
   let state = initial;
   let session = 0; // 로그아웃하면 바뀐다. 그 전에 보낸 요청의 결과는 버린다
@@ -58,7 +58,7 @@ export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, conf
       const mine = session;
       const act = ACTIONS[`${device}:${action}`];
       const finish = (ok, text) => { if (mine === session) set({ pending: null, message: { ok, text } }); };
-      set({ pending: device, message: null });
+      set({ pending: device, device, message: null });
 
       const { status, error } = await post(url, { device, action });
       if (status === 429) return finish(false, '너무 자주 눌렀어요. 잠시 뒤 다시 눌러 주세요');
