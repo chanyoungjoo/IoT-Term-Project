@@ -62,7 +62,7 @@ function LiveBody({ v }) {
             <div><dt>창문</dt><dd>{windowText(win)}</dd></div>
             <div><dt>창문 추천</dt><dd>{v.windowRec ? v.windowRec.title : '없음'}</dd></div>
           </dl>
-          <p className="muted" style={{ margin: '12px 0 0' }}>원격 제어는 엣지 서버 명령(cmd) 연결 후에 열려요.</p>
+          <p className="muted" style={{ margin: '12px 0 0' }}>조작은 '장치 제어' 메뉴에서 할 수 있어요.</p>
         </Card>
       </div>
     </>

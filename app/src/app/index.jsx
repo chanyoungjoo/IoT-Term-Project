@@ -5,7 +5,7 @@ import { ChevronDown, Cloud, Thermometer, Droplet, RadioTower, TriangleAlert } f
 import { MaskIcon } from '../MaskIcon';
 import { THRESHOLDS } from '../../../shared/rules';
 import { weatherText } from '../../../shared/live';
-import { currentTeacher, getRoomView, school, useLive } from '../api';
+import { currentTeacher, getRoomView, school, useControl, useLive, control } from '../api';
 import { useAppState } from '../store';
 import { C, GRAD, HERO, LEVEL } from '../theme';
 import { useScrollTop } from '../useScrollTop';
@@ -33,6 +33,7 @@ function HomeBody({ live }) {
   // 탭에 들어올 때 항상 맨 위부터. 로그인·로그아웃 때도 맨 위로 (홈은 로그인 화면 뒤에 남아 있어서)
   const scrollRef = useScrollTop();
   useEffect(() => { scrollRef.current?.scrollTo({ y: 0, animated: false }); }, [user]);
+  const { unlocked, pending, message: controlMessage } = useControl();
   const v = live ? live.view : getRoomView(roomId, demo, windowEdits[roomId]);
   const { sensor, decision, outPm, outState } = v;
   // 라이브 모드에서 실내 센서 미연결이면 sensor·decision이 null → 히어로는 기본(정상) 색, 숫자는 '-'
@@ -116,9 +117,9 @@ function HomeBody({ live }) {
         <FadeIn delay={100}>
           <WindowCard
             open={v.window?.open ?? false} online={v.window?.online} rec={v.windowRec} missing={!v.window}
-            locked={!!live} // 라이브: 실제 명령(cmd) 연결 전이라 버튼을 잠근다
-            onSet={(open) => setWindowOpen(roomId, open)}
-            note={live ? '창문 원격 제어는 엣지 서버 명령 연결 후에 열려요'
+            locked={!!live && (!unlocked || !!pending)} // 라이브: 제어 탭에서 비밀번호를 넣어야 열린다
+            onSet={(open) => (live ? control.send('window', open ? 'open' : 'close') : setWindowOpen(roomId, open))}
+            note={live ? (pending ? '명령을 보내고 장치를 확인하고 있어요' : unlocked ? controlMessage?.text : '제어 탭에서 비밀번호를 입력하면 열려요')
               : windowEdits[roomId] !== undefined ? `방금 창문을 ${windowEdits[roomId] ? '열었어요' : '닫았어요'}` : null}
           />
         </FadeIn>

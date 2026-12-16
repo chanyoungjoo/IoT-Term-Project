@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Wind, LayoutGrid, House, Sun, Bell, SlidersHorizontal, LogOut } from 'lucide-react'
-import { controlLog, scenarios, getSnapshot, useDataMode, setDataMode } from './api.js'
+import { control, controlLog, scenarios, getSnapshot, useDataMode, setDataMode } from './api.js'
 import Live from './pages/Live.jsx'
 import { LiveAlerts, LiveDevices, LiveMonitoring, LiveSettings } from './pages/LiveTabs.jsx'
 import { useAuth } from './auth/useAuth.js'
@@ -25,7 +25,7 @@ export default function Layout() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
-  const logout = () => { signOut(); navigate('/login', { replace: true }) }
+  const logout = () => { control.lock(); signOut(); navigate('/login', { replace: true }) }
   const [scenario, setScenario] = useState('base')
   const [edits, setEdits] = useState({})
   const [log, setLog] = useState(controlLog)

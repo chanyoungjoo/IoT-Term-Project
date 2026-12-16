@@ -2,13 +2,15 @@
 // - POST /api/chat   : AirChat 대화 → Claude Haiku
 // - GET  /api/health : 상태 확인 (키 설정 여부, 오늘 사용량)
 // - GET  /api/outdoor: 실외 공기·날씨 (공공 API, outdoor.js)
+// - POST /api/control: 공기청정기·창문 명령 (control.js, CONTROL_TOKEN 필요)
 // - GET  /api/live   : 라이브 모드 값 (live.js, 형태는 shared/live.js)
 // HTTP는 Node 기본 http 모듈, 장치 값은 mqtt.js(io7 브로커 구독)로 받는다.
 import http from 'node:http';
 import { chat, MODEL } from './chat.js';
 import { getOutdoor } from './outdoor.js';
 import { getLive } from './live.js';
-import { startMqtt } from './mqtt.js';
+import { control } from './control.js';
+import { getLast, isFresh, publishCommand, startMqtt } from './mqtt.js';
 
 const PORT = Number(process.env.PORT || 3000);
 const DAILY_LIMIT = Number(process.env.DAILY_LIMIT || 300); // 하루 최대 호출 수 (비용 안전장치)
@@ -78,6 +80,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true, model: MODEL, keySet: Boolean(process.env.ANTHROPIC_API_KEY),
         outdoorKeySet: Boolean(process.env.DATA_GO_KR_KEY),
+        controlSet: Boolean(process.env.CONTROL_TOKEN),
         today: quota.count, dailyLimit: DAILY_LIMIT,
       });
     }
@@ -88,6 +91,13 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'GET' && pathname === '/api/live') {
       return sendJson(res, 200, await getLive());
+    }
+
+    if (req.method === 'POST' && pathname === '/api/control') {
+      const { status, body } = await control(await readJson(req), {
+        token: process.env.CONTROL_TOKEN, isOnline: (id) => isFresh(getLast(id)), publish: publishCommand,
+      });
+      return sendJson(res, status, body);
     }
 
     if (req.method === 'POST' && pathname === '/api/chat') {

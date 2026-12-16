@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node src/api.test.js && node src/live.test.js"
+    "test": "node src/api.test.js && node src/live.test.js && node src/control.test.js"
   },
   "dependencies": {
     "lucide-react": "^1.70.0",
