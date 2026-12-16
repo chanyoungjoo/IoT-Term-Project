@@ -8,10 +8,12 @@ import { useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { ClipPath, Defs, G, Circle, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
-import { Bell, Check, ChevronDown, ChevronRight } from 'lucide-react-native';
+import { Bell, ChartColumn, Check, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { PurifierIcon } from '../PurifierIcon';
 import { WindowIcon } from '../WindowCard';
 import { MaskIcon } from '../MaskIcon';
+import { useDataMode } from '../api';
+import { LivePending } from '../LiveTabs';
 import { useAppState } from '../store';
 import { C, FONT } from '../theme';
 import { useScrollTop } from '../useScrollTop';
@@ -37,6 +39,15 @@ const PERIOD = { window: { fg: C.window, label: '창문 열림' }, purifier: { f
 const BELL = ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'];
 
 export default function Trend() {
+  // 라이브: 값을 저장하는 곳(DB)이 아직 없어 추세를 그릴 수 없다
+  if (useDataMode() === 'live') {
+    return <LivePending title="기록" icon={ChartColumn} heading="저장된 기록이 없어요"
+      desc="실제 센서의 하루 추세와 환기 기록은 저장 기능을 연결하면 여기에 쌓여요." />;
+  }
+  return <DemoTrend />;
+}
+
+function DemoTrend() {
   const scrollRef = useScrollTop(); // 탭에 들어올 때 항상 맨 위부터
   const insets = useSafeAreaInsets();
   const { roomId } = useAppState();

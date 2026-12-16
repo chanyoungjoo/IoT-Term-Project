@@ -30,7 +30,7 @@ const INITIAL = {
 
 // 설정은 지금은 화면 안에서만 바뀐다. 판정 규칙(THRESHOLDS)은 서버 연결 후 이 값을 받아 쓰도록 바꾼다.
 export default function Settings() {
-  const { snap } = useOutletContext()
+  const { snap, logout } = useOutletContext()
   const [menu, setMenu] = useState('threshold')
   const [form, setForm] = useState(INITIAL)
   const [saved, setSaved] = useState(INITIAL)
@@ -63,7 +63,7 @@ export default function Settings() {
           {menu === 'notify' && <NotifySection form={form} set={set} />}
           {menu === 'rooms' && <RoomsSection rooms={snap.rooms} teachers={form.teachers} setTeachers={set('teachers')} />}
           {menu === 'outdoor' && <OutdoorSection form={form} set={set} snap={snap} />}
-          {menu === 'account' && <AccountSection />}
+          {menu === 'account' && <AccountSection logout={logout} />}
         </div>
       </div>
     </>
@@ -184,9 +184,8 @@ function OutdoorSection({ form, set, snap }) {
   )
 }
 
-function AccountSection() {
+export function AccountSection({ logout }) {
   const { user } = useAuth()
-  const { logout } = useOutletContext()
   const [open, setOpen] = useState(false)
   const [cur, setCur] = useState('')
   const [pw, setPw] = useState('')
