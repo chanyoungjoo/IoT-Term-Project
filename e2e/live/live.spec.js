@@ -245,17 +245,16 @@ test.describe('사용자 앱 (라이브)', () => {
     expect(context).toMatchObject({ roomName: '미니어처 교실', pm25: 42, co2: 1234, purifierOn: null, timetable: '정보 없음', events: [], schedules: [], rules: [] })
   })
 
-  test('AirChat: 창문 예약은 서버에 저장되고, 시간이 돼도 사람이 눌러야 실행된다', async ({ page }) => {
+  test('AirChat: 창문 예약은 비밀번호가 있어야 서버에 저장되고, 서버가 실행한 결과를 보여 준다', async ({ page }) => {
     await serveLive(page, () => payload())
     const ops = []
     let row = null
     await page.route('**/api/automation', (r) => {
-      const { op, password, id, ...b } = r.request().postDataJSON()
+      const { op, password, ...b } = r.request().postDataJSON()
       expect(password).toBe('e2e-pw')
       if (op !== 'list') ops.push(op)
       if (op === 'add') row = { id: 7, ...b, status: 'pending', reason: null, createdAt: Date.now(), ranAt: null, pmAtRun: null }
-      else if (op === 'run') row = { ...row, status: 'sent', ranAt: Date.now() }
-      else if (row?.status === 'pending' && Date.now() >= row.at) row = { ...row, status: 'confirm' }
+      else if (row?.status === 'pending' && Date.now() >= row.at) row = { ...row, status: 'sent', ranAt: Date.now() }
       else if (row?.status === 'sent') row = { ...row, status: 'done' }
       return r.fulfill({ json: { schedules: row ? [row] : [], ...(op === 'add' && { id: 7 }) } })
     })
@@ -270,12 +269,9 @@ test.describe('사용자 앱 (라이브)', () => {
     await page.getByRole('tab', { name: 'AirChat' }).click()
     await page.getByRole('button', { name: '예약하기' }).click()
     await expect(page.getByRole('button', { name: '내 자동화 1개' })).toBeVisible()
-    const run = page.getByRole('button', { name: '지금 창문 열기' })
-    await expect(run).toBeVisible({ timeout: 20_000 })
-    expect(ops).toEqual(['add']) // 시간이 됐다고 저절로 실행하지 않는다
-    await run.click()
-    await expect(page.getByText('예약대로 창문을 열었어요').filter({ visible: true })).toBeVisible({ timeout: 10_000 })
-    expect(ops).toEqual(['add', 'run'])
+    await expect(page.getByRole('button', { name: '예약 취소' })).toBeVisible()
+    await expect(page.getByText('예약대로 창문을 열었어요').filter({ visible: true })).toBeVisible({ timeout: 25_000 })
+    expect(ops).toEqual(['add']) // 실행은 서버가 한다. 앱은 명령을 따로 보내지 않는다
   })
 
   test('AirChat: 서버가 안 되면 시연용 답변 대신 안내한다', async ({ page }) => {

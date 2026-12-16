@@ -4,7 +4,7 @@
 // - useLiveAirChatStore: 실제 센서 모드. 저장·실행은 서버가 하고, 앱은 결과만 받아 보여 준다
 import { useEffect, useRef, useState } from 'react';
 import { automation, getPurifier, getRoomView, useControl, useDataMode } from './api';
-import { ACTION_NAME, DEVICE_OBJ, GREETING, PAST, RESULT_NAME, hhmm } from './airchat';
+import { DEVICE_OBJ, GREETING, PAST, RESULT_NAME, hhmm } from './airchat';
 
 const PM_BAD = 35;
 let seq = 0;
@@ -23,7 +23,6 @@ function useMessages() {
 // 서버가 알려 준 예약 상태 변화 → 대화에 남길 기록
 function eventFor(s) {
   if (s.status === 'done') return { ok: true, text: `예약대로 ${DEVICE_OBJ[s.device]} ${PAST[s.action]}`, sub: `${hhmm(s.ranAt)} · 장치가 ‘${RESULT_NAME[s.action]}’을 보고했어요` };
-  if (s.status === 'confirm') return { ok: false, text: `${DEVICE_OBJ[s.device]} ${ACTION_NAME[s.action]}로 한 시간이에요`, sub: '안전을 위해 예약 카드나 자동화 목록에서 눌러야 움직여요' };
   if (s.status === 'skipped') return { ok: false, text: '예약을 실행하지 않았어요', sub: s.reason };
   if (s.status === 'failed') return { ok: false, text: '예약 결과를 확인하지 못했어요', sub: s.reason };
   return null;
@@ -78,16 +77,13 @@ export function useLiveAirChatStore() {
     return () => clearInterval(timer);
   }, [live, unlocked]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 취소·실행이 실패하면 이유를 대화에 남긴다
-  const act = async (payload) => {
-    const { error } = await call(payload);
-    if (error) addMessages({ role: 'event', ok: false, text: '처리하지 못했어요', sub: error });
-  };
   return {
     messages, addMessages, updateMessage, reset, schedules,
     addSchedule: (card) => call({ op: 'add', device: card.device, action: card.action, at: card.at, quote: card.quote }),
-    cancelSchedule: (id) => act({ op: 'cancel', id }),
-    runSchedule: (id) => act({ op: 'run', id }), // 창문: 사람이 눌렀을 때만
+    cancelSchedule: async (id) => {
+      const { error } = await call({ op: 'cancel', id });
+      if (error) addMessages({ role: 'event', ok: false, text: '예약을 취소하지 못했어요', sub: error });
+    },
     rules: [], // 규칙 저장은 아직 연결 전 (화면에서 잠금)
   };
 }

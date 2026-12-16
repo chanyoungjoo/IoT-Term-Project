@@ -283,7 +283,7 @@ function ScheduleCard({ card, schedule, live, needPassword, onAction }) {
         {card.warn && <Note tone="warn" text={card.warn} />}
         {card.error && <Note tone="warn" text={card.error} />}
         <Note text={needPassword ? '실제 장치를 움직이는 예약이라 조작 비밀번호가 필요해요.'
-          : live && card.device === 'window' ? '안전을 위해 시간이 되면 알려만 드려요. 직접 눌러야 창문이 움직여요.'
+          : live && card.device === 'window' ? '시간이 되면 창문이 저절로 움직여요. 창문 주변에 손이 없게 해 주세요.'
             : '실행 직전에 장치 연결과 공기 상태를 한 번 더 확인해요.'}
         />
         <View style={s.btns}>
@@ -307,7 +307,6 @@ function ScheduleCard({ card, schedule, live, needPassword, onAction }) {
     done: { icon: Check, bg: C.okBg, fg: C.okText, title: `실행 완료 · ${hhmm(card.at)} ${label}`, sub: '장치 응답까지 확인했어요' },
     skipped: { icon: ShieldCheck, bg: C.warnBg, fg: C.warnText, title: `실행 안 함 · ${hhmm(card.at)} ${label}`, sub: schedule?.reason },
     sent: { icon: Clock, bg: C.primarySoft, fg: C.primaryDeep, title: `실행 중 · ${hhmm(card.at)} ${label}`, sub: '장치 응답을 확인하고 있어요' },
-    confirm: { icon: ShieldCheck, bg: C.warnBg, fg: C.warnText, title: `확인 필요 · ${hhmm(card.at)} ${label}`, sub: '누르면 창문이 바로 움직여요' },
     failed: { icon: ShieldCheck, bg: C.warnBg, fg: C.warnText, title: `응답 없음 · ${hhmm(card.at)} ${label}`, sub: schedule?.reason },
     canceled: { icon: X, bg: C.bg, fg: C.textSub, title: `취소된 예약 · ${hhmm(card.at)} ${label}`, sub: '내 자동화에서 취소했어요' },
   }[st];
@@ -316,13 +315,12 @@ function ScheduleCard({ card, schedule, live, needPassword, onAction }) {
       <CardHead icon={view.icon} bg={view.bg} fg={view.fg} title={view.title} />
       <View style={s.statusRow}>
         <T size={13} color={C.textSub} style={{ flex: 1 }}>{view.sub}</T>
-        {(st === 'pending' || st === 'confirm') && (
+        {st === 'pending' && (
           <Pressable onPress={() => onAction('schedule:cancel')} accessibilityRole="button" hitSlop={8}>
             <T w={800} size={13} color={C.badText}>예약 취소</T>
           </Pressable>
         )}
       </View>
-      {st === 'confirm' && <View style={s.btns}><Btn label={`지금 ${label}`} primary onPress={() => onAction('schedule:run')} /></View>}
     </View>
   );
 }
@@ -414,9 +412,9 @@ function Muted({ text }) {
 }
 
 // ── 내 자동화 (아래에서 올라오는 시트) ─────────────────────
-export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel, onToggle, onRun, live, needPassword }) {
+export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel, onToggle, live, needPassword }) {
   const now = useNow(visible);
-  const order = { confirm: 0, sent: 1, pending: 1, done: 2, failed: 3, skipped: 3, canceled: 4 };
+  const order = { sent: 1, pending: 1, done: 2, failed: 3, skipped: 3, canceled: 4 };
   const open = (sc) => order[sc.status] <= 1; // 아직 끝나지 않은 예약
   const list = [...schedules].sort((a, b) => order[a.status] - order[b.status] || b.at - a.at);
   const STATUS = {
@@ -452,12 +450,7 @@ export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel,
                     {sc.status === 'pending' ? `${mmss(sc.at - now)} 남음 · “${sc.quote}”` : sc.reason ?? `“${sc.quote}”`}
                   </T>
                 </View>
-                {sc.status === 'confirm' && (
-                  <PressScale onPress={() => onRun(sc.id)} style={s.cancel} accessibilityRole="button" accessibilityLabel={`${DEVICE_NAME[sc.device]} 지금 ${ACTION_NAME[sc.action]}`}>
-                    <T w={800} size={13} color={C.primaryDeep}>{ACTION_NAME[sc.action]}</T>
-                  </PressScale>
-                )}
-                {sc.status === 'pending' || sc.status === 'confirm' ? (
+                {sc.status === 'pending' ? (
                   <PressScale onPress={() => onCancel(sc.id)} style={s.cancel} accessibilityRole="button" accessibilityLabel={`${hhmm(sc.at)} 예약 취소`}>
                     <T w={800} size={13} color={C.badText}>취소</T>
                   </PressScale>
