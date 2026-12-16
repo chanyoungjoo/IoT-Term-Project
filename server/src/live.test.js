@@ -92,3 +92,21 @@ test('숫자가 아닌 값은 null, 창문 open이 1이 아니면 닫힘', async
   assert.equal(r.room.sensor.pm25, null); // 문자열 "18"은 추측해서 바꾸지 않음
   assert.equal(r.window.open, false);
 });
+
+test('가상 센서: 켜져 있는 동안 진짜 값을 버리고, 끄면 바로 돌아온다', async () => {
+  const real = { pm25: 3, pm10: 5, co2: 500, temperature: 20, humidity: 40 };
+  pub('indoor', real);
+  assert.equal((await getLive(T0)).virtual, false);
+  pub('indoor', { ...real, pm25: 55, sim: 1 }, T0 + 1000);
+  pub('indoor', real, T0 + 2000);
+  const on = await getLive(T0 + 2000);
+  assert.deepEqual([on.virtual, on.room.sensor.pm25], [true, 55]);
+  pub('indoor', { sim: 0 }, T0 + 3000);
+  pub('indoor', real, T0 + 4000);
+  const off = await getLive(T0 + 4000);
+  assert.deepEqual([off.virtual, off.room.sensor.pm25], [false, 3]);
+  // 라파가 꺼져 정지 신호를 못 받아도 15초 뒤에는 진짜 값을 받는다
+  pub('indoor', { ...real, pm25: 55, sim: 1 }, T0 + 5000);
+  pub('indoor', real, T0 + 5000 + OFFLINE_MS + 1);
+  assert.equal((await getLive(T0 + 5000 + OFFLINE_MS + 1)).room.sensor.pm25, 3);
+});

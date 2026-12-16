@@ -45,5 +45,6 @@ export async function getLive(now = Date.now()) {
     outdoor: { sensor: readOutdoorSensor(now), api, weather },
     purifier: readPurifier(now),
     window: readWindow(now),
+    virtual: isFresh(getLast('indoor'), now) && getLast('indoor').d.sim === 1, // 가상 센서 값인지 (화면에 표시)
   };
 }

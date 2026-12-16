@@ -1,5 +1,8 @@
 # AirClass Rule 엔진 (학교 라파에서 io7app으로 실행): 공기청정기(purifier)만 자동으로 켜고 끈다.
+# + 시연용 가상 센서: 웹·앱에서 켜면 실내·실외 센서 대신 값을 보낸다 (MQTT.md 8-1번).
 # 규칙은 MQTT.md 8번. 창문 명령은 보내지 않는다 (창문은 화면에서 추천만, 사람이 누른다).
+import random
+import threading
 import time
 
 # (켜는 값 이상, 끄는 값 미만). 켜는 값은 shared/rules.js의 THRESHOLDS와 같아야 한다 (test_app.py가 검사)
@@ -20,6 +23,9 @@ class RuleEngine:
         self.paused_until = None
 
     def on_status(self, device, data):
+        before, at = self.last.get(device, ({}, 0))
+        if before.get("sim") == 1 and "sim" not in data and self.clock() - at <= STALE_SEC:
+            return  # 가상 센서가 켜져 있는 동안 진짜 센서 값은 무시 (값이 섞이지 않게)
         self.last[device] = (data, self.clock())
         self.evaluate()
 
@@ -69,6 +75,58 @@ class RuleEngine:
             self.send(want)
 
 
+# 가상 센서 시나리오: (초, CO2, 실내 PM2.5). 사이 값은 직선으로 잇고, 끝나면 처음부터 반복한다
+SIM_POINTS = [(0, 600, 12), (30, 600, 12), (75, 1300, 12), (120, 800, 55), (150, 600, 34), (180, 600, 12)]
+SIM_SEC = 5              # 보내는 주기 (진짜 센서와 같게)
+SIM_STOP_SEC = 10 * 60   # 끄는 걸 잊어도 이 시간 뒤에 멈춘다
+
+
+def sim_values(t):
+    t %= SIM_POINTS[-1][0]
+    for (t0, c0, p0), (t1, c1, p1) in zip(SIM_POINTS, SIM_POINTS[1:]):
+        if t <= t1:
+            k = (t - t0) / (t1 - t0)
+            return c0 + (c1 - c0) * k, p0 + (p1 - p0) * k
+
+
+class VirtualSensor:
+    def __init__(self, publish, clock=time.monotonic):
+        self.publish = publish    # publish(장치 ID, 값)
+        self.clock = clock
+        self.started = None       # 켜져 있으면 시작 시각
+        self.lock = threading.Lock()  # 주기 전송과 정지가 겹쳐서, 멈춘 뒤에 값이 나가지 않게
+
+    def on_command(self, data):
+        with self.lock:
+            if data.get("sim") == "start":
+                self.started = self.clock()
+                print("가상 센서 시작")
+                self._send()
+            elif data.get("sim") == "stop" and self.started is not None:
+                self._stop()
+
+    def tick(self):
+        with self.lock:
+            if self.started is None:
+                return
+            if self.clock() - self.started >= SIM_STOP_SEC:
+                self._stop()
+            else:
+                self._send()
+
+    def _send(self):
+        co2, pm25 = sim_values(self.clock() - self.started)
+        co2, pm25 = round(co2 + random.uniform(-8, 8)), round(pm25 + random.uniform(-1, 1))
+        self.publish("indoor", {"pm25": pm25, "pm10": round(pm25 * 1.4), "co2": co2, "temperature": 23.5, "humidity": 46, "sim": 1})
+        self.publish("outdoorpm", {"pm25": 12, "pm10": 20, "sim": 1})  # 바깥 공기 좋음
+
+    def _stop(self):
+        self.started = None
+        print("가상 센서 정지")
+        for device in ("indoor", "outdoorpm"):
+            self.publish(device, {"sim": 0})  # 끝났다고 알려야 바로 진짜 센서 값으로 돌아간다
+
+
 def main():
     from io7app import App  # 여기서 불러와야 io7app 없이도(CI) 규칙만 테스트할 수 있다
 
@@ -90,6 +148,17 @@ def main():
     @app.on("iot3/purifier/cmd/purifier/fmt/json")
     def purifier_cmd(data):
         engine.on_command(data)
+
+    # 앱은 원래 이벤트를 보내지 않지만, 여기서는 센서를 대신한다 (엣지 브로커는 익명 접속이라 보낼 수 있다)
+    sensor = VirtualSensor(lambda dev, d: app.publish(f"iot3/{dev}/evt/status/fmt/json", {"d": d}))
+
+    @app.on("iot3/indoor/cmd/sim/fmt/json")
+    def sim_cmd(data):
+        sensor.on_command(data)
+
+    @app.inject(every=SIM_SEC)
+    def sim_tick(_payload):  # io7app이 주기 함수에 payload를 넘긴다
+        sensor.tick()
 
     print("Rule 엔진 시작")
     app.run()

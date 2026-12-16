@@ -13,11 +13,13 @@ const ACTIONS = {
   'purifier:off': { done: '공기청정기를 껐어요', reached: (d) => d?.purifier?.online && !d.purifier.power },
   'window:open': { done: '창문을 열었어요', reached: (d) => d?.window?.online && d.window.open },
   'window:close': { done: '창문을 닫았어요', reached: (d) => d?.window?.online && !d.window.open },
+  'sim:start': { done: '가상 센서를 켰어요. 10분 뒤 저절로 꺼져요', reached: (d) => d?.virtual },
+  'sim:stop': { done: '가상 센서를 껐어요', reached: (d) => d && !d.virtual },
 };
 
 // liveStore: createLiveStore()가 만든 저장소
 export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, confirmMs = CONFIRM_MS, checkMs = CHECK_MS }) {
-  // pending: 확인 중인 장치('purifier' | 'window') | null, message: { ok, text } | null
+  // pending: 확인 중인 장치('purifier' | 'window' | 'sim') | null, message: { ok, text } | null
   const initial = { unlocked: false, pending: null, message: null };
   let state = initial;
   let password = null;

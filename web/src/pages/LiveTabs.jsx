@@ -48,18 +48,19 @@ export function LiveMonitoring() {
 export function LiveDevices() {
   return (
     <LiveFrame emptyTitle="장치 제어">
-      {({ sensor, outdoor, purifier, window: win, windowRec }) => (
+      {({ sensor, outdoor, purifier, window: win, windowRec, virtual }) => (
         <div className="live-grid">
           <Card title="장치 상태">
             <dl className="live-rows">
-              <div><dt>실내 센서</dt><dd>{sensor ? '연결됨' : '센서 미연결'}</dd></div>
-              <div><dt>실외 센서</dt><dd>{!outdoor.sensor ? '센서 미연결' : outdoor.sensor.online ? '연결됨' : '연결 끊김'}</dd></div>
+              <div><dt>실내 센서</dt><dd>{virtual ? '가상 센서' : sensor ? '연결됨' : '센서 미연결'}</dd></div>
+              <div><dt>실외 센서</dt><dd>{virtual ? '가상 센서' : !outdoor.sensor ? '센서 미연결' : outdoor.sensor.online ? '연결됨' : '연결 끊김'}</dd></div>
               <div><dt>공기청정기</dt><dd>{purifierText(purifier)}</dd></div>
               <div><dt>창문</dt><dd>{windowText(win)}</dd></div>
               <div><dt>창문 추천</dt><dd>{windowRec ? windowRec.title : '없음'}</dd></div>
             </dl>
           </Card>
           <RemoteControl purifier={purifier} win={win} />
+          <VirtualSensor on={virtual} />
           <Card title="자동 제어 규칙">
             <ul className="rule-list">
               {RULES.map((r) => (
@@ -104,6 +105,21 @@ function RemoteControl({ purifier, win }) {
       <p role="status" className={message && !message.ok ? 'txt-bad' : 'muted'} style={{ margin: '12px 0 0' }}>
         {pending ? '명령을 보내고 장치를 확인하고 있어요' : message?.text ?? '공기청정기를 직접 조작하면 10분 동안 자동 제어가 멈춰요.'}
       </p>
+    </Card>
+  )
+}
+
+// 센서가 고장 났을 때 쓰는 시연용 예비 수단: 라파가 센서 대신 값을 보낸다 (rule_engine/app.py)
+function VirtualSensor({ on }) {
+  const { unlocked, pending } = useControl()
+  return (
+    <Card title="가상 센서 (시연용)">
+      <p className="muted" style={{ margin: '0 0 12px' }}>센서 대신 가상 값을 보내요. CO₂와 PM2.5가 3분 동안 차례로 올랐다가 내려가고, 자동 제어는 실제로 움직여요.</p>
+      <div className="btn-group" role="group" aria-label="가상 센서">
+        <button type="button" className="btn" disabled={!unlocked || on || Boolean(pending)} onClick={() => control.send('sim', 'start')}>가상 센서 시작</button>
+        <button type="button" className="btn" disabled={!unlocked || !on || Boolean(pending)} onClick={() => control.send('sim', 'stop')}>정지</button>
+      </div>
+      <p className="muted" style={{ margin: '12px 0 0' }}>{unlocked ? '10분 뒤 저절로 꺼져요.' : '원격 제어에서 조작 비밀번호를 입력하면 쓸 수 있어요.'}</p>
     </Card>
   )
 }

@@ -179,7 +179,7 @@ export default function AirChat() {
             {online !== null && (
               <View style={s.status} accessibilityLabel={online ? 'AI 서버 연결됨' : live ? 'AI 서버 연결 안 됨' : 'AI 서버 연결 안 됨, 기본 응답 사용 중'}>
                 <View style={[s.statusDot, { backgroundColor: online ? C.ok : '#a0a8b8' }]} />
-                <T w={600} size={11} color={C.textSub}>{online ? 'Claude 연결됨' : live ? '연결 안 됨' : '기본 응답 모드'}</T>
+                <T w={600} size={11} color={C.textSub}>{online ? 'Claude 연결됨' : live ? '연결 안 됨' : '기본 응답 모드'}{live?.view?.virtual ? ' · 가상 센서' : ''}</T>
               </View>
             )}
           </View>

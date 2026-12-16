@@ -2,7 +2,9 @@
 import pathlib
 import re
 import sys
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import app
@@ -72,6 +74,86 @@ class RuleEngineTest(unittest.TestCase):
         self.now += app.MANUAL_PAUSE_SEC
         self.indoor(pm25=40)
         self.assertEqual(self.sent, ["on", "on"])
+
+
+class VirtualSensorTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 1000.0
+        self.out = []
+        self.sent = []
+        clock = lambda: self.now
+        self.engine = app.RuleEngine(self.sent.append, clock=clock)
+
+        def publish(device, data):
+            self.out.append((device, data))
+            self.engine.on_status(device, data)
+        self.sensor = app.VirtualSensor(publish, clock=clock)
+
+    def run_for(self, sec):
+        for _ in range(sec // app.SIM_SEC):
+            self.now += app.SIM_SEC
+            self.sensor.tick()
+
+    def test_켜기_전에는_아무것도_보내지_않는다(self):
+        self.run_for(60)
+        self.sensor.on_command({"sim": "stop"})
+        self.assertEqual(self.out, [])
+
+    def test_한_바퀴_동안_팬이_한_번_켜졌다_꺼진다(self):
+        self.sensor.on_command({"sim": "start"})
+        self.run_for(180)
+        self.assertEqual(self.sent, ["off", "on", "off"])
+        co2 = [d["co2"] for dev, d in self.out if dev == "indoor"]
+        self.assertTrue(max(co2) > app.CO2[0] + 200 and min(co2) < 650)
+        # 창문 열기 추천: CO2 높고 PM2.5는 정상인 구간이 있어야 한다 (누를 시간 25초 이상)
+        ok = [d for dev, d in self.out if dev == "indoor" and d["co2"] >= app.CO2[0] and d["pm25"] < app.INDOOR_PM25[0]]
+        self.assertGreaterEqual(len(ok) * app.SIM_SEC, 25)
+
+    def test_켜져_있는_동안_진짜_센서_값은_무시한다(self):
+        self.sensor.on_command({"sim": "start"})
+        self.engine.on_status("indoor", {"pm25": 80})
+        self.assertEqual(self.sent, ["off"])
+        self.sensor.on_command({"sim": "stop"})
+        self.engine.on_status("indoor", {"pm25": 80})
+        self.assertEqual(self.sent, ["off", "on"])
+
+    def test_잊어도_10분_뒤_멈춘다(self):
+        self.sensor.on_command({"sim": "start"})
+        self.run_for(app.SIM_STOP_SEC)
+        self.assertEqual(self.out[-1], ("outdoorpm", {"sim": 0}))
+        n = len(self.out)
+        self.run_for(60)
+        self.assertEqual(len(self.out), n)
+
+
+class MainTest(unittest.TestCase):
+    def test_io7app이_부르는_방식대로_불러도_동작한다(self):
+        handlers, injects, out = {}, [], []
+
+        class FakeApp:
+            def on(self, topic):
+                return lambda fn: handlers.setdefault(topic, fn)
+
+            def on_event(self, device, event):
+                return self.on(f"iot3/{device}/evt/{event}/fmt/json")
+
+            def inject(self, every):
+                return lambda fn: injects.append(fn)
+
+            def publish(self, topic, payload):
+                out.append((topic, payload))
+
+            def send_cmd(self, *args):
+                pass
+
+            def run(self):
+                handlers["iot3/indoor/cmd/sim/fmt/json"]({"sim": "start", "by": "user"})
+                injects[0](None)  # io7app 0.2.0은 주기 함수에 payload 하나를 넘긴다
+
+        with mock.patch.dict(sys.modules, io7app=types.SimpleNamespace(App=FakeApp)):
+            app.main()
+        self.assertEqual([t for t, _ in out], ["iot3/indoor/evt/status/fmt/json", "iot3/outdoorpm/evt/status/fmt/json"] * 2)
+        self.assertEqual(out[0][1]["d"]["sim"], 1)
 
 
 if __name__ == "__main__":

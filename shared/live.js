@@ -11,6 +11,7 @@
 //               weather: { temperature, humidity, windSpeed, windDir, rain1h, rainType, observedAt } | null }, // dummyData.outdoor.weather
 //   purifier: { id, roomId, online, power, mode, speed, filterLife, lastAction } | null,         // dummyData.purifiers[n]
 //   window:   { id, roomId, online, open, lastAction } | null,                                   // dummyData.windows[n]
+//   virtual:  true | false,   // 시연용 가상 센서 값인지 (MQTT.md 8-1번). 화면은 LIVE 대신 '가상 센서'로 표시한다
 // }
 // null = 그 장치가 아직 연결되지 않음(MQTT 연결 전). 화면은 "센서 미연결"로 표시하고 더미로 채우지 않는다.
 // 시각(measuredAt, observedAt)은 UTC ISO 문자열. 화면에는 kstTime()으로 한국 시간을 보여 준다.
@@ -46,6 +47,7 @@ export function sampleLive(roomId = '2-2') {
     outdoor: { sensor: d.outdoor.sensor, api: d.outdoor.api, weather: d.outdoor.weather },
     purifier: d.purifiers.find((p) => p.roomId === roomId),
     window: d.windows.find((w) => w.roomId === roomId),
+    virtual: false,
   };
 }
 
@@ -66,6 +68,7 @@ export function liveView(data) {
     decision: sensor ? decide({ sensor, outdoor: outState, purifierMode: purifier?.mode }) : null,
     windowRec: sensor && window?.online ? recommendWindow({ sensor, outdoor: outState, windowOpen: window.open }) : null,
     isDemo: false,
+    virtual: data.virtual === true,
   };
 }
 

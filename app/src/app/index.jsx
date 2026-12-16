@@ -71,12 +71,12 @@ function HomeBody({ live }) {
           accessibilityHint={live ? undefined : `누르면 ${myRooms.length}개 교실을 차례로 바꿔요`}
         >
           <T w={700} size={16} color={hero.fg}>{v.room.name}</T>
-          <T size={15} color={hero.sub}>{live ? '실제 센서' : floorText(v.room)}</T>
+          <T size={15} color={hero.sub}>{live ? (v.virtual ? '가상 센서' : '실제 센서') : floorText(v.room)}</T>
           {!live && <ChevronDown size={18} color={hero.fg} />}
         </PressScale>
         {live && (
           <View style={s.liveRow}>
-            <View style={s.liveBadge}><T w={800} size={11} color="#fff">LIVE</T></View>
+            <View style={s.liveBadge}><T w={800} size={11} color="#fff">{v.virtual ? '가상 센서' : 'LIVE'}</T></View>
             <T size={13} color={hero.sub}>{live.ageText}</T>
           </View>
         )}

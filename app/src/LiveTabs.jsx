@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RadioTower } from 'lucide-react-native';
 import { purifierText } from '../../shared/live';
-import { control, useControl } from './api';
+import { control, useControl, useLive } from './api';
 import { PressScale } from './motion';
 import { PurifierIcon } from './PurifierIcon';
 import { C, FONT, LEVEL } from './theme';
@@ -13,12 +13,13 @@ import { T, Card, Header, Switch } from './ui';
 import WindowCard from './WindowCard';
 
 function Page({ title, sub, children }) {
+  const virtual = useLive()?.view?.virtual;
   const insets = useSafeAreaInsets();
   return (
     <ScrollView bounces={false} overScrollMode="never" style={{ backgroundColor: C.bg }} contentContainerStyle={[s.page, { paddingTop: insets.top }]}>
       <Header />
       <View style={s.liveRow}>
-        <View style={s.badge}><T w={800} size={11} color="#fff">LIVE</T></View>
+        <View style={s.badge}><T w={800} size={11} color="#fff">{virtual ? '가상 센서' : 'LIVE'}</T></View>
         {sub ? <T size={13} color={C.textSub}>{sub}</T> : null}
       </View>
       <T w={800} size={26} accessibilityRole="header">{title}</T>
@@ -88,6 +89,31 @@ export function LiveControl({ live }) {
       </Card>
       <T size={12} color={C.textSub} style={[s.gap, s.center]}>공기청정기를 직접 조작하면 10분 동안 자동 제어가 멈춰요.</T>
     </Page>
+  );
+}
+
+// 설정 탭: 센서가 고장 났을 때 쓰는 시연용 예비 수단. 값은 라파가 만들어서 웹·앱에 똑같이 보인다 (rule_engine/app.py)
+export function VirtualSensorCard({ onPassword }) {
+  const { unlocked, pending, message } = useControl();
+  const view = useLive()?.view;
+  const on = Boolean(view?.virtual);
+  return (
+    <Card style={[s.gap, { gap: 10 }]}>
+      <View style={s.purifier}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T w={700} size={16}>가상 센서 (시연용)</T>
+          <T size={13} color={C.textSub}>{pending === 'sim' ? '바꾸고 있어요' : on ? '켜짐 · 10분 뒤 저절로 꺼져요' : '꺼짐'}</T>
+        </View>
+        <Switch label="가상 센서" value={on} disabled={!unlocked || !view || !!pending} onValueChange={(v) => control.send('sim', v ? 'start' : 'stop')} />
+      </View>
+      <T size={12} color={C.textSub} style={{ lineHeight: 18 }}>센서 대신 가상 값을 보내요. 웹과 앱에 똑같이 보이고, 자동 제어는 실제로 움직여요.</T>
+      {message && !message.ok && <T w={600} size={13} color={C.badText} accessibilityLiveRegion="polite">{message.text}</T>}
+      {!unlocked && (
+        <PressScale onPress={onPassword} style={s.start} accessibilityRole="button" accessibilityLabel="비밀번호 입력하기">
+          <T w={800} size={15} color="#fff">비밀번호 입력하기</T>
+        </PressScale>
+      )}
+    </Card>
   );
 }
 

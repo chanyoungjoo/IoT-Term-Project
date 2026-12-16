@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { Wind, LayoutGrid, House, Sun, Bell, SlidersHorizontal, LogOut } from 'lucide-react'
-import { control, controlLog, scenarios, getSnapshot, useDataMode, setDataMode } from './api.js'
+import { control, controlLog, scenarios, getSnapshot, useLive, setDataMode } from './api.js'
 import Live from './pages/Live.jsx'
 import { LiveAlerts, LiveDevices, LiveMonitoring, LiveSettings } from './pages/LiveTabs.jsx'
 import { useAuth } from './auth/useAuth.js'
@@ -30,7 +30,8 @@ export default function Layout() {
   const [edits, setEdits] = useState({})
   const [log, setLog] = useState(controlLog)
   const snap = useMemo(() => getSnapshot(scenario, edits), [scenario, edits])
-  const isLive = useDataMode() === 'live'
+  const live = useLive()
+  const isLive = Boolean(live)
   const LivePage = LIVE_PAGES[pathname.split('/')[1]] ?? Live
 
   const ctx = {
@@ -52,7 +53,7 @@ export default function Layout() {
         <div className="logo">
           <span className="logo-mark"><Wind size={20} aria-hidden /></span>
           AirClass
-          {isLive && <span className="live-badge">LIVE</span>}
+          {isLive && <span className="live-badge">{live.view?.virtual ? '가상 센서' : 'LIVE'}</span>}
         </div>
         <nav className="nav" aria-label="주 메뉴">
           {NAV.map(({ to, label, icon: Icon }) => (
