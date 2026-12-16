@@ -52,7 +52,7 @@ export default function Settings() {
           options={[{ value: 'dummy', label: '시연 데이터' }, { value: 'live', label: '실제 센서' }]} />
         <T size={12} color={C.textSub} style={{ lineHeight: 18 }}>
           {mode === 'live'
-            ? '미니어처 교실의 실제 센서값만 보여요. AirChat·기록은 아직 연결 전이에요.'
+            ? '미니어처 교실의 실제 센서값만 보여요. AirChat 규칙과 기록은 아직 연결 전이에요.'
             : '발표·개발용 시연 데이터예요. 실제 센서값이 아니에요.'}
         </T>
       </Card></FadeIn>

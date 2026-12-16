@@ -291,9 +291,9 @@ function eventsFor(ctx) {
   for (const s of ctx.schedules.filter((x) => x.roomId === ctx.roomId)) {
     rows.push({ time: hhmm(s.createdAt), device: s.device, text: `선생님이 AirChat으로 “${s.quote}” 예약 (실행 예정 ${hhmm(s.at)})` });
     if (s.status === 'done') {
-      rows.push({ time: hhmm(s.ranAt), device: s.device, text: `예약 실행: 장치 연결 정상, PM2.5 ${s.pmAtRun} → ${ACTION_NAME[s.action]}, 장치 응답 ${RESULT_NAME[s.action]}` });
-    } else if (s.status === 'skipped') {
-      rows.push({ time: hhmm(s.ranAt), device: s.device, text: `예약을 실행하지 않음: ${s.reason}` });
+      rows.push({ time: hhmm(s.ranAt), device: s.device, text: `예약 실행: 장치 연결 정상, PM2.5 ${s.pmAtRun ?? '알 수 없음'} → ${ACTION_NAME[s.action]}, 장치 응답 ${RESULT_NAME[s.action]}` });
+    } else if (s.status === 'skipped' || s.status === 'failed') {
+      rows.push({ time: hhmm(s.ranAt ?? s.at), device: s.device, text: `${s.status === 'failed' ? '예약 결과 확인 안 됨' : '예약을 실행하지 않음'}: ${s.reason}` });
     }
   }
   // 예약 말고 지금 상태를 만든 원인 (수동 조작 / 자동 규칙)
@@ -311,8 +311,8 @@ function toContext(ctx) {
     roomName: ctx.roomName,
     pm25: ctx.sensor.pm25,
     co2: ctx.sensor.co2,
-    purifierOn: Boolean(ctx.purifierOn),
-    windowOpen: Boolean(ctx.windowOpen),
+    purifierOn: ctx.purifierOn ?? null, // null = 알 수 없음 (연결 안 됨)
+    windowOpen: ctx.windowOpen ?? null,
     timetable: ctx.timetable ?? DEMO_TIMETABLE,
     events: eventsFor(ctx),
     schedules: ctx.schedules

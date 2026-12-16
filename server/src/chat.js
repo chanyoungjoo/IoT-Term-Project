@@ -62,6 +62,7 @@ const TOOLS = [
 // ── 앱이 보낸 값 정리 (모양이 이상해도 서버가 죽지 않게, 길이도 제한) ──
 const str = (v, max = 200) => (typeof v === 'string' ? v.slice(0, max) : '');
 const num = (v) => (Number.isFinite(v) ? v : null);
+const bool = (v) => (typeof v === 'boolean' ? v : null); // null = 알 수 없음 (장치 연결 안 됨)
 const list = (v, max) => (Array.isArray(v) ? v.slice(-max) : []);
 const DEVICES = ['purifier', 'window'];
 
@@ -70,8 +71,8 @@ function cleanContext(c = {}) {
     roomName: str(c.roomName, 40) || '우리 교실',
     pm25: num(c.pm25),
     co2: num(c.co2),
-    purifierOn: c.purifierOn === true,
-    windowOpen: c.windowOpen === true,
+    purifierOn: bool(c.purifierOn),
+    windowOpen: bool(c.windowOpen),
     timetable: str(c.timetable, 200) || '정보 없음',
     events: list(c.events, 12).map((e) => ({
       time: str(e?.time, 5), device: DEVICES.includes(e?.device) ? e.device : 'purifier', text: str(e?.text, 200),
@@ -98,13 +99,14 @@ function systemPrompt(ctx) {
     year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short',
   });
   const show = (v, unit) => (v == null ? '알 수 없음' : `${v} ${unit}`);
+  const onOff = (v, yes, no) => (v == null ? '알 수 없음 (연결 안 됨)' : v ? yes : no);
   return `너는 교실 공기질 앱의 채팅 도우미 "AirChat"이야. 선생님과 대화해.
 
 [지금 상황]
 - 현재 시각: ${now} (한국 시간)
 - 교실: ${ctx.roomName}
 - 실내 PM2.5: ${show(ctx.pm25, '㎍/㎥')} (${pmLevel(ctx.pm25)}), CO2: ${show(ctx.co2, 'ppm')} (${co2Level(ctx.co2)})
-- 공기청정기: ${ctx.purifierOn ? '켜짐' : '꺼짐'}, 창문: ${ctx.windowOpen ? '열림' : '닫힘'}
+- 공기청정기: ${onOff(ctx.purifierOn, '켜짐', '꺼짐')}, 창문: ${onOff(ctx.windowOpen, '열림', '닫힘')}
 - 시간표: ${ctx.timetable}
 - 등록된 예약: ${ctx.schedules.length ? ctx.schedules.join(' / ') : '없음'}
 - 등록된 규칙: ${ctx.rules.length ? ctx.rules.join(' / ') : '없음'}

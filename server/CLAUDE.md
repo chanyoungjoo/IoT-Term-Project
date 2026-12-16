@@ -1,6 +1,6 @@
 # server/ — AirClass API 서버 (AirChat, 공공 API, 라이브 데이터)
 
-Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk` + `mqtt`(io7 브로커 구독). 외부 패키지를 늘리지 않는다. 루트 `CLAUDE.md`의 공통 규칙을 먼저 따른다.
+Node 22.13 이상, 기본 `http` 모듈 + `@anthropic-ai/sdk` + `mqtt`(io7 브로커 구독). 외부 패키지를 늘리지 않는다. 루트 `CLAUDE.md`의 공통 규칙을 먼저 따른다.
 
 ## 규칙
 
@@ -9,7 +9,8 @@ Node 22, 기본 `http` 모듈 + `@anthropic-ai/sdk` + `mqtt`(io7 브로커 구�
 - `GET /api/live`: `src/live.js`. 실외는 `outdoor.js` 캐시, 장치 값은 `src/mqtt.js`가 기억한 마지막 값을 `read*` 함수가 `MQTT.md` 7번 매핑대로 바꾼다 (15초 넘게 소식이 없으면 끊김). 형태는 `shared/live.js` 주석. 검사: `node --test src/live.test.js`
 - EC2에서 돈다. 장치 값은 같은 EC2의 io7 클라우드 브로커에서 받는다 (`.env`의 `MQTT_URL`·`MQTT_USER`·`MQTT_PASS`). 장치 ID·토픽·필드와 `/api/live` 매핑은 **`MQTT.md`**를 따르고 이름을 지어내지 않는다. `MQTT_URL`이 없거나 브로커가 끊겨도 서버는 계속 돌고 장치 값만 null이 된다.
 - 수동 제어 명령을 보낼 때는 `MQTT.md`에 있는 장치·동작만 허용하고, `by: "user"`를 넣는다. 제어 요청은 `CONTROL_TOKEN`을 확인한다 (`src/control.js`, 검사: `node --test src/control.test.js`).
-- 엔드포인트: `GET /api/health`, `POST /api/chat`, `POST /api/control`. 응답 모양(`{ text, proposal, lookedUpLog, usage, model }`)을 바꾸면 앱의 `app/src/airchat.js`(`fromServer`)도 같이 맞춘다.
+- 엔드포인트: `GET /api/health`, `POST /api/chat`, `POST /api/control`, `POST /api/automation`. 응답 모양(`{ text, proposal, lookedUpLog, usage, model }`)을 바꾸면 앱의 `app/src/airchat.js`(`fromServer`)도 같이 맞춘다.
+- `POST /api/automation`: `src/automation.js`. 예약을 SQLite(`node:sqlite`, 파일은 `DB_PATH`)에 저장하고 1초마다 실행한다. 창문은 `confirm`에서 멈추고 사람이 `run`을 눌러야 명령을 보낸다. 검사: `node --test src/automation.test.js`
 - 도구는 `propose_schedule`, `propose_rule`(제안만), `get_event_log`(조회). **장치를 직접 제어하는 도구는 만들지 않는다.**
 - 공기 등급(좋음·나쁨)은 LLM이 아니라 코드가 판단해 프롬프트에 넣는다. 기준값은 `shared/rules.js`의 `THRESHOLDS`를 쓴다.
 - 비용 안전장치(메시지 300자, 본문 32KB, `DAILY_LIMIT`, 도구 왕복 3회, 대화 기록 8개, 응답 대기 25초)를 줄이거나 없애지 않는다.

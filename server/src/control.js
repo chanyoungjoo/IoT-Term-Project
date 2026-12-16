@@ -5,7 +5,12 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 const ACTIONS = { purifier: ['on', 'off'], window: ['open', 'close'] };
 
 const sha = (v) => createHash('sha256').update(v).digest();
-const samePassword = (a, b) => typeof a === 'string' && timingSafeEqual(sha(a), sha(b)); // 길이·내용이 시간 차이로 새지 않게
+export const samePassword = (a, b) => typeof a === 'string' && timingSafeEqual(sha(a), sha(b)); // 길이·내용이 시간 차이로 새지 않게
+
+export const allowed = (device, action) => Object.hasOwn(ACTIONS, device) && ACTIONS[device].includes(action);
+// 사람이 정한 명령 (버튼, 예약). 실패하면 reject
+export const sendCommand = (publish, device, action) =>
+  publish(`iot3/${device}/cmd/${device}/fmt/json`, JSON.stringify({ d: { [device]: action, by: 'user' } }));
 
 // isOnline(device) → boolean, publish(topic, payload) → Promise (브로커에 못 보내면 reject)
 // return { status, body }
@@ -15,11 +20,11 @@ export async function control(body, { token, isOnline, publish }) {
   if (!samePassword(body?.password, token)) return fail(401, '조작 비밀번호가 맞지 않아요');
 
   const { device, action } = body;
-  if (!Object.hasOwn(ACTIONS, device) || !ACTIONS[device].includes(action)) return fail(400, '할 수 없는 동작이에요');
+  if (!allowed(device, action)) return fail(400, '할 수 없는 동작이에요');
   if (!isOnline(device)) return fail(409, '장치 연결이 끊겨 있어요');
 
   try {
-    await publish(`iot3/${device}/cmd/${device}/fmt/json`, JSON.stringify({ d: { [device]: action, by: 'user' } }));
+    await sendCommand(publish, device, action);
   } catch (err) {
     console.error('[control] 전송 실패:', err.message);
     return fail(503, '명령을 보내지 못했어요. 잠시 뒤 다시 눌러 주세요');

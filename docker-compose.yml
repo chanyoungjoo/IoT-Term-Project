@@ -12,6 +12,8 @@ services:
         required: false     # 없어도 웹·앱은 뜨고, AirChat은 앱의 기본 응답으로 동작
     extra_hosts:
       - "host.docker.internal:host-gateway"   # 컨테이너에서 호스트(EC2)의 io7 클라우드 브로커로 접속
+    volumes:
+      - airclass-db:/data   # 예약 DB. 다시 배포해도 남는다 (docker compose down -v 를 하면 지워짐)
     restart: unless-stopped
 
   # nginx: 관리자 웹(/) + 앱 웹 빌드(/app/) + API 프록시(/api/)
@@ -25,3 +27,6 @@ services:
     depends_on:
       - api
     restart: unless-stopped   # 서버 재부팅 후 자동 시작
+
+volumes:
+  airclass-db:

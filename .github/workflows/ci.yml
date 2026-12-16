@@ -111,8 +111,8 @@ jobs:
             echo "검사: $f"
             node --check "$f"
           done
-      - name: 제어 API 테스트 (비밀번호·허용 동작)
-        run: node --test server/src/control.test.js
+      - name: 제어·예약 테스트 (비밀번호·허용 동작·예약 실행)
+        run: node --test server/src/control.test.js server/src/automation.test.js
 
   # ── 예측(pm_predict) · 센서(sensor): Python 문법 검사 (폴더가 있을 때만)
   python:

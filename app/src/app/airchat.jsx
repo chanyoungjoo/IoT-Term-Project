@@ -5,9 +5,7 @@ import { Animated, Keyboard, Platform, ScrollView, StyleSheet, TextInput, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Clock, Send } from 'lucide-react-native';
-import { currentTeacher, getPurifier, getRoomView, useDataMode } from '../api';
-import { AirChatIcon } from '../AirChatIcon';
-import { LivePending } from '../LiveTabs';
+import { currentTeacher, getPurifier, getRoomView, useControl, useLive } from '../api';
 import { useAppState } from '../store';
 import { C, FONT, GRAD, shadow } from '../theme';
 import { Gradient } from '../Gradient';
@@ -20,20 +18,15 @@ import { KEYBOARD_EASING, useKeyboard } from '../useKeyboard';
 const TAB_BAR = 74; // 떠 있는 탭바 높이 (여백 포함)
 
 export default function AirChat() {
-  // 라이브: 대화가 아직 시연 교실 값·기록을 쓰므로, 실제 값과 섞이지 않게 안내만 보여 준다
-  if (useDataMode() === 'live') {
-    return <LivePending title="AirChat" icon={AirChatIcon} heading="아직 실제 센서와 연결되지 않았어요"
-      desc={'지금은 시연 데이터에서 대화할 수 있어요.\n설정 탭에서 데이터를 바꿔 주세요.'} />;
-  }
-  return <DemoAirChat />;
-}
-
-function DemoAirChat() {
+  const live = useLive(); // 실제 센서 모드에서만 값이 있다
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const reduced = useReducedMotion();
   const keyboard = useKeyboard();
-  const { roomId, demo, edits, windowEdits, chat } = useAppState();
+  const { roomId, demo, edits, windowEdits, chat: demoChat, liveChat } = useAppState();
+  const chat = live ? liveChat : demoChat;
+  const { unlocked } = useControl();
+  const needPassword = Boolean(live) && !unlocked; // 실제 예약은 조작 비밀번호가 있어야 한다
   const [input, setInput] = useState('');
   const [thinking, setThinking] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -54,11 +47,24 @@ function DemoAirChat() {
 
   // 엔진(서버·모의)에 넘길 지금 교실 상황 (나중에는 서버가 DB에서 직접 조회)
   const buildContext = () => {
+    const draftMsg = [...chat.messages].reverse().find((m) => m.card?.type === 'rule' && !m.card.status);
+    if (live) {
+      // 끊겼거나 없는 값은 null(알 수 없음)로 보낸다. 꺼짐·닫힘으로 추측하지 않는다
+      const v = live.status === 'ok' ? live.view : null;
+      return {
+        ctx: {
+          now: Date.now(), roomId: live.view?.room.id, roomName: live.view?.room.name ?? '우리 교실', teacher: currentTeacher.name,
+          sensor: v?.sensor ?? {}, purifierOn: v?.purifier?.online ? v.purifier.power : null,
+          windowOpen: v?.window?.online ? v.window.open : null, timetable: '정보 없음',
+          schedules: chat.schedules.map((x) => ({ ...x, roomId: live.view?.room.id })), rules: [], draftRule: draftMsg?.card ?? null,
+        },
+        draftMsg,
+      };
+    }
     const view = getRoomView(roomId, demo, windowEdits[roomId]);
     const purifier = { ...getPurifier(roomId), ...edits[roomId] };
     const lastEvent = [...chat.schedules].reverse()
       .find((x) => x.roomId === roomId && x.device === 'purifier' && x.status === 'done');
-    const draftMsg = [...chat.messages].reverse().find((m) => m.card?.type === 'rule' && !m.card.status);
     return {
       ctx: {
         now: Date.now(), roomId, roomName: view.room.name, teacher: currentTeacher.name,
@@ -86,8 +92,9 @@ function DemoAirChat() {
       res = await remoteReply(text, ctx, history);
       setOnline(true);
     } catch (e) {
-      console.warn('[AirChat] 서버 연결 실패, 기본 응답 사용:', e.message);
-      res = reply(text, ctx);
+      console.warn('[AirChat] 서버 연결 실패:', e.message);
+      // 실제 센서 모드에서는 시연용 모의 답변으로 대신하지 않는다
+      res = live ? { text: '지금은 AirChat 서버에 연결할 수 없어요. 잠시 뒤 다시 말씀해 주세요.', chips: DEFAULT_CHIPS } : reply(text, ctx);
       setOnline(false);
     }
 
@@ -103,9 +110,15 @@ function DemoAirChat() {
   };
 
   // 카드 버튼 처리
-  const onAction = (m, action) => {
+  const onAction = async (m, action) => {
     const card = m.card;
-    if (action === 'schedule:book') {
+    if (action === 'schedule:book' && live) {
+      chat.updateMessage(m.id, { card: { ...card, busy: true, error: null } });
+      const { id, error } = await chat.addSchedule(card);
+      chat.updateMessage(m.id, { card: error ? { ...card, error } : { ...card, status: 'booked', scheduleId: id } });
+    } else if (action === 'schedule:run') {
+      chat.runSchedule(card.scheduleId);
+    } else if (action === 'schedule:book') {
       const sc = chat.addSchedule(card);
       chat.updateMessage(m.id, { card: { ...card, status: 'booked', scheduleId: sc.id } });
     } else if (action === 'schedule:dismiss') {
@@ -127,8 +140,9 @@ function DemoAirChat() {
 
   const msgs = chat.messages;
   const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
-  const chips = lastAi?.chips ?? DEFAULT_CHIPS;
-  const autoCount = chat.schedules.filter((x) => x.status === 'pending').length + chat.rules.filter((r) => r.on).length;
+  // 실제 시간표가 없으므로 실제 센서 모드에서는 '시험 시간' 추천 질문을 뺀다
+  const chips = (lastAi?.chips ?? DEFAULT_CHIPS).filter((c) => !live || !c.includes('시험'));
+  const autoCount = chat.schedules.filter((x) => ['pending', 'sent', 'confirm'].includes(x.status)).length + chat.rules.filter((r) => r.on).length;
   const canSend = input.trim().length > 0 && !thinking;
   // ── 키보드 피하기 ─────────────────────────────
   // 입력창 아래 여백은 평소 그대로(탭바 높이) 두고, 키보드가 오면 입력창을 위로 "이동"만 시킨다.
@@ -165,9 +179,9 @@ function DemoAirChat() {
           <View>
             <T w={800} size={22} accessibilityRole="header">AirChat</T>
             {online !== null && (
-              <View style={s.status} accessibilityLabel={online ? 'AI 서버 연결됨' : 'AI 서버 연결 안 됨, 기본 응답 사용 중'}>
+              <View style={s.status} accessibilityLabel={online ? 'AI 서버 연결됨' : live ? 'AI 서버 연결 안 됨' : 'AI 서버 연결 안 됨, 기본 응답 사용 중'}>
                 <View style={[s.statusDot, { backgroundColor: online ? C.ok : '#a0a8b8' }]} />
-                <T w={600} size={11} color={C.textSub}>{online ? 'Claude 연결됨' : '기본 응답 모드'}</T>
+                <T w={600} size={11} color={C.textSub}>{online ? 'Claude 연결됨' : live ? '연결 안 됨' : '기본 응답 모드'}</T>
               </View>
             )}
           </View>
@@ -197,7 +211,7 @@ function DemoAirChat() {
           const schedule = m.card?.scheduleId ? chat.schedules.find((x) => x.id === m.card.scheduleId) : null;
           return (
             <AiMessage
-              key={m.id} m={m} schedule={schedule} onAction={onAction} onTick={scrollToEnd}
+              key={m.id} m={m} schedule={schedule} live={Boolean(live)} needPassword={needPassword} onAction={onAction} onTick={scrollToEnd}
               onStreamed={(id) => chat.updateMessage(id, { fresh: false })}
             />
           );
@@ -248,7 +262,8 @@ function DemoAirChat() {
       <AutomationsSheet
         visible={sheet} onClose={() => setSheet(false)}
         schedules={chat.schedules} rules={chat.rules}
-        onCancel={chat.cancelSchedule} onToggle={chat.toggleRule}
+        onCancel={chat.cancelSchedule} onToggle={chat.toggleRule} onRun={chat.runSchedule}
+        live={Boolean(live)} needPassword={needPassword}
       />
     </View>
   );

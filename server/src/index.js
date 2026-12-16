@@ -3,13 +3,15 @@
 // - GET  /api/health : 상태 확인 (키 설정 여부, 오늘 사용량)
 // - GET  /api/outdoor: 실외 공기·날씨 (공공 API, outdoor.js)
 // - POST /api/control: 공기청정기·창문 명령 (control.js, CONTROL_TOKEN 필요)
+// - POST /api/automation: AirChat 예약 저장·실행 (automation.js, CONTROL_TOKEN 필요)
 // - GET  /api/live   : 라이브 모드 값 (live.js, 형태는 shared/live.js)
 // HTTP는 Node 기본 http 모듈, 장치 값은 mqtt.js(io7 브로커 구독)로 받는다.
 import http from 'node:http';
 import { chat, MODEL } from './chat.js';
 import { getOutdoor } from './outdoor.js';
-import { getLive } from './live.js';
+import { getLive, readRoomSensor } from './live.js';
 import { control } from './control.js';
+import { createAutomation } from './automation.js';
 import { getLast, isFresh, publishCommand, startMqtt } from './mqtt.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -70,6 +72,22 @@ function readJson(req) {
   });
 }
 
+// 장치가 보고한 켜짐·열림. 1/0이 아니면 null(모름)
+function deviceState(id) {
+  const e = getLast(id);
+  const v = id === 'purifier' ? e?.d.power : e?.d.open;
+  return { online: isFresh(e), value: v === 1 ? true : v === 0 ? false : null, at: e?.at ?? 0 };
+}
+// DB를 못 열어도 나머지 API는 계속 돈다 (예약만 503)
+let automation = null;
+try {
+  automation = createAutomation({
+    path: process.env.DB_PATH || 'airclass.db', device: deviceState, pm: () => readRoomSensor()?.pm25 ?? null, publish: publishCommand,
+  });
+} catch (err) {
+  console.error('[automation] DB를 열지 못했어요:', err.message);
+}
+
 const server = http.createServer(async (req, res) => {
   const { pathname } = new URL(req.url, 'http://localhost');
   try {
@@ -81,6 +99,7 @@ const server = http.createServer(async (req, res) => {
         ok: true, model: MODEL, keySet: Boolean(process.env.ANTHROPIC_API_KEY),
         outdoorKeySet: Boolean(process.env.DATA_GO_KR_KEY),
         controlSet: Boolean(process.env.CONTROL_TOKEN),
+        dbSet: Boolean(automation),
         today: quota.count, dailyLimit: DAILY_LIMIT,
       });
     }
@@ -97,6 +116,12 @@ const server = http.createServer(async (req, res) => {
       const { status, body } = await control(await readJson(req), {
         token: process.env.CONTROL_TOKEN, isOnline: (id) => isFresh(getLast(id)), publish: publishCommand,
       });
+      return sendJson(res, status, body);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/automation') {
+      if (!automation) throw new HttpError(503, '예약 저장소를 열 수 없어요');
+      const { status, body } = await automation.handle(await readJson(req), process.env.CONTROL_TOKEN);
       return sendJson(res, status, body);
     }
 
@@ -121,6 +146,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 startMqtt(); // MQTT_URL이 없으면 건너뜀 (장치 값은 null)
+if (automation) setInterval(() => automation.tick().catch((err) => console.error('[automation] 실행 오류:', err.message)), 1000);
 
 server.listen(PORT, () => {
   console.log(`AirClass API :${PORT} · model ${MODEL} · key ${process.env.ANTHROPIC_API_KEY ? 'OK' : '없음'} · 하루 ${DAILY_LIMIT}회`);

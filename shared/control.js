@@ -26,16 +26,16 @@ export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, conf
   const set = (patch) => { state = { ...state, ...patch }; listeners.forEach((l) => l()); };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  async function post(device, action) {
+  async function post(to, payload) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQUEST_MS);
     try {
-      const res = await (fetchFn ?? globalThis.fetch)(url, {
+      const res = await (fetchFn ?? globalThis.fetch)(to, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctrl.signal,
-        body: JSON.stringify({ device, action, password }),
+        body: JSON.stringify({ ...payload, password }),
       });
       const body = await res.json().catch(() => ({}));
-      return { status: res.status, error: body.error };
+      return { status: res.status, error: body.error, body };
     } catch {
       return { status: 0 };
     } finally {
@@ -48,6 +48,15 @@ export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, conf
     subscribe(l) { listeners.add(l); return () => listeners.delete(l); },
     unlock(pw) { password = pw; set({ unlocked: true, message: null }); }, // 맞는지는 첫 명령 때 서버가 확인한다
     lock() { password = null; session += 1; state = initial; listeners.forEach((l) => l()); },
+    // 같은 비밀번호가 필요한 다른 요청 (예약). return { status, error, body }. 비밀번호가 틀리면 다시 잠근다
+    async call(to, payload) {
+      if (!state.unlocked) return { status: 401, error: '조작 비밀번호를 입력해 주세요' };
+      const mine = session;
+      const r = await post(to, payload);
+      if (mine !== session) return { status: 0 }; // 그 사이 로그아웃함
+      if (r.status === 401) { password = null; set({ unlocked: false, message: { ok: false, text: r.error ?? '조작 비밀번호가 맞지 않아요' } }); }
+      return r;
+    },
     async send(device, action) {
       if (!state.unlocked || state.pending) return;
       const mine = session;
@@ -55,7 +64,7 @@ export function createControlStore({ url = CONTROL_URL, liveStore, fetchFn, conf
       const finish = (ok, text, more) => { if (mine === session) set({ pending: null, message: { ok, text }, ...more }); };
       set({ pending: device, message: null });
 
-      const { status, error } = await post(device, action);
+      const { status, error } = await post(url, { device, action });
       if (status === 401) {
         if (mine === session) password = null;
         return finish(false, error ?? '조작 비밀번호가 맞지 않아요', { unlocked: false });

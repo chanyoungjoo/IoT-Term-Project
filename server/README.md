@@ -61,6 +61,19 @@ sequenceDiagram
 
 앱은 오류가 나면 **기본 응답 모드**(앱 안의 엔진)로 바꿔서 답해요.
 
+### `POST /api/automation` (AirChat 예약)
+
+모든 요청에 `password`(`CONTROL_TOKEN`)가 필요해요. 성공하면 항상 최신 목록(`schedules`)을 돌려줘요.
+
+| `op` | 같이 보내는 값 | 하는 일 |
+|---|---|---|
+| `list` | — | 남은 예약과 최근 24시간 예약 보기 |
+| `add` | `device`, `action`, `at`(ms), `quote` | 예약 저장 (24시간 안, 최대 20개) |
+| `cancel` | `id` | 실행 전 예약 취소 |
+| `run` | `id` | 시간이 된 **창문** 예약을 사람이 눌러서 실행 |
+
+서버가 1초마다 확인해서 실행해요. 장치가 끊겼거나, 끄는 예약인데 PM2.5가 35 이상이거나 알 수 없으면 실행하지 않고 이유를 남겨요.
+
 ### `GET /api/health`
 ```json
 { "ok": true, "model": "claude-haiku-5-5", "keySet": true, "today": 12, "dailyLimit": 300 }
@@ -99,6 +112,7 @@ cp .env.example .env    # .env는 .gitignore에 있어서 깃에 올라가지 �
 | `ANTHROPIC_MODEL` | 사용할 모델 | `claude-haiku-5-5` |
 | `DAILY_LIMIT` | 하루 최대 `/api/chat` 호출 수 (한국 자정 초기화) | `300` |
 | `CONTROL_TOKEN` | 웹·앱에서 장치를 조작할 때 입력하는 비밀번호 (**12자 이상, 절대 커밋 금지**). 없으면 조작이 꺼져요 | — |
+| `DB_PATH` | 예약을 저장하는 SQLite 파일. Docker에서는 `/data/airclass.db`(볼륨 `airclass-db`)로 정해져 있어요 | `airclass.db` |
 | `PORT` | 서버 포트 | `3000` |
 
 ## 실행
@@ -134,6 +148,7 @@ docker compose logs -f api              # 대화마다 [chat] 로그와 토큰 �
 
 ```
 src/
+├── automation.js # 예약 저장(SQLite)과 실행
 ├── index.js   # HTTP 서버: 라우팅, 입력 검사, 하루 사용량, 오류 처리
 └── chat.js    # 프롬프트 · 도구 정의 · Claude 호출 · 제안 정리
 ```
