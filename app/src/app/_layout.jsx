@@ -8,7 +8,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { House, SlidersHorizontal, ChartColumn, User } from 'lucide-react-native';
 import { AirChatIcon } from '../AirChatIcon';
 import { AppState } from '../store';
-import { currentTeacher, getRoom } from '../api';
+import { control, currentTeacher, getRoom } from '../api';
 import { C, shadow } from '../theme';
 import { T } from '../ui';
 import { EASE, PressScale, SlidingPill, TEMPO, tabTransitionOptions, useAnimatedTo, useReducedMotion } from '../motion';
@@ -60,7 +60,7 @@ export default function RootLayout() {
   const router = useRouter();
   // 로그아웃: 탭은 로그인 화면 뒤에 그대로 남아 있으므로, 다시 로그인하면 항상 홈부터 보이게 홈 탭으로 돌려 둠
   const logout = () => {
-    setUser(null); setDemo('normal'); setWindowEdits({}); router.navigate('/');
+    control.lock(); setUser(null); setDemo('normal'); setWindowEdits({}); router.navigate('/');
     enter.setValue(0); setAuthShown(true); // 로그인 화면은 새로 그려지며 자체 등장 애니메이션
   };
   const reduced = useReducedMotion(); // 동작 줄이기 켜면 탭 전환 애니메이션도 끔

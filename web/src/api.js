@@ -1,6 +1,7 @@
 // 데이터 접근은 이 파일만 거친다. 더미/라이브 모드 전환도 여기서만 한다 (CLAUDE.md "데이터 모드").
 import { useSyncExternalStore } from 'react'
 import * as d from '../../shared/dummyData.js'
+import { createControlStore } from '../../shared/control.js'
 import { createLiveStore, createModeStore, liveFreshness, liveView } from '../../shared/live.js'
 import { applyScenario, pickOutdoorPm, outdoorStatus, decide, recommendWindow } from '../../shared/rules.js'
 
@@ -49,6 +50,9 @@ export const useDataMode = () => useSyncExternalStore(modeStore.subscribe, modeS
 
 // 라이브 값은 라이브 모드일 때만 받아 온다 (구독이 없으면 요청도 멈춤)
 const liveStore = createLiveStore()
+// 실제 장치 조작 (라이브 모드 전용). control.send('purifier', 'on') / control.lock()은 로그아웃 때
+export const control = createControlStore({ liveStore })
+export const useControl = () => useSyncExternalStore(control.subscribe, control.getState)
 const NO_LIVE = { data: null }
 const noSubscribe = () => () => {}
 const noLive = () => NO_LIVE

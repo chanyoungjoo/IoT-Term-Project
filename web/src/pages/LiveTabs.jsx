@@ -1,10 +1,11 @@
 // 라이브 모드의 나머지 메뉴: 시연 모드와 같은 메뉴를 보여 주되, 실제로 받은 값만 쓴다.
 // 기록·알림처럼 저장하는 곳(DB)이 아직 없는 화면은 더미로 채우지 않고 안내만 보여 준다.
+import { useState } from 'react'
 import { BellOff } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { THRESHOLDS } from '@shared/rules.js'
 import { apiPmText, purifierText, windowText } from '../../../shared/live.js'
-import { RULES } from '../api.js'
+import { control, RULES, useControl } from '../api.js'
 import { fmt } from '../format.js'
 import LiveFrame from '../LiveFrame.jsx'
 import { Card, StatusBadge } from '../ui.jsx'
@@ -58,18 +59,7 @@ export function LiveDevices() {
               <div><dt>창문 추천</dt><dd>{windowRec ? windowRec.title : '없음'}</dd></div>
             </dl>
           </Card>
-          <Card title="원격 제어">
-            {/* 실제 명령(cmd) 연결 전이라 눌러도 움직이는 척하지 않도록 모두 비활성화 */}
-            <div className="btn-group" role="group" aria-label="공기청정기 원격 제어">
-              <button type="button" className="btn" disabled>공기청정기 켜기</button>
-              <button type="button" className="btn" disabled>공기청정기 끄기</button>
-            </div>
-            <div className="btn-group" role="group" aria-label="창문 원격 제어" style={{ marginTop: 10 }}>
-              <button type="button" className="btn" disabled>창문 열기</button>
-              <button type="button" className="btn" disabled>창문 닫기</button>
-            </div>
-            <p className="muted" style={{ margin: '12px 0 0' }}>서버 명령을 연결하면 여기서 조작할 수 있어요.</p>
-          </Card>
+          <RemoteControl purifier={purifier} win={win} />
           <Card title="자동 제어 규칙">
             <ul className="rule-list">
               {RULES.map((r) => (
@@ -83,6 +73,38 @@ export function LiveDevices() {
         </div>
       )}
     </LiveFrame>
+  )
+}
+
+// 명령을 보내고, 장치가 바뀐 상태를 보고해야 성공으로 보여 준다 (shared/control.js)
+function RemoteControl({ purifier, win }) {
+  const { unlocked, pending, message } = useControl()
+  const [pw, setPw] = useState('')
+  const button = (device, action, label, online) => (
+    <button type="button" className="btn" disabled={!unlocked || !online || Boolean(pending)} onClick={() => control.send(device, action)}>{label}</button>
+  )
+  return (
+    <Card title="원격 제어">
+      {!unlocked && (
+        <form className="pw-form" style={{ display: 'grid', gridTemplateColumns: '1fr', marginBottom: 14 }} onSubmit={(e) => { e.preventDefault(); control.unlock(pw); setPw('') }}>
+          <label className="text-field"><span>조작 비밀번호</span>
+            <input type="password" value={pw} autoComplete="off" onChange={(e) => setPw(e.target.value)} />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={!pw}>조작 시작하기</button>
+        </form>
+      )}
+      <div className="btn-group" role="group" aria-label="공기청정기 원격 제어">
+        {button('purifier', 'on', '공기청정기 켜기', purifier?.online)}
+        {button('purifier', 'off', '공기청정기 끄기', purifier?.online)}
+      </div>
+      <div className="btn-group" role="group" aria-label="창문 원격 제어" style={{ marginTop: 10 }}>
+        {button('window', 'open', '창문 열기', win?.online)}
+        {button('window', 'close', '창문 닫기', win?.online)}
+      </div>
+      <p role="status" className={message && !message.ok ? 'txt-bad' : 'muted'} style={{ margin: '12px 0 0' }}>
+        {pending ? '명령을 보내고 장치를 확인하고 있어요' : message?.text ?? '공기청정기를 직접 조작하면 10분 동안 자동 제어가 멈춰요.'}
+      </p>
+    </Card>
   )
 }
 

@@ -8,6 +8,7 @@ export const OFFLINE_MS = 15_000; // 5초 주기 × 3
 
 const STATUS_TOPIC = /^iot3\/([a-z0-9]+)\/evt\/status\/fmt\/json$/;
 const last = new Map(); // 장치 ID → { d, at }
+let client = null;
 
 // 메시지 하나 기록. 약속에 없는 토픽·장치, JSON이 아니거나 d가 없는 메시지는 버린다 (false).
 export function record(topic, payload, now = Date.now()) {
@@ -29,13 +30,19 @@ export const getLast = (devId) => last.get(devId) ?? null;
 export const isFresh = (entry, now = Date.now()) => Boolean(entry) && now - entry.at <= OFFLINE_MS;
 export const clearForTest = () => last.clear();
 
+// 명령 보내기. 끊긴 동안 쌓였다가 나중에 창문이 갑자기 움직이지 않게, 연결돼 있을 때만 보낸다.
+export async function publishCommand(topic, payload) {
+  if (!client?.connected) throw new Error('브로커에 연결돼 있지 않아요');
+  await client.publishAsync(topic, payload);
+}
+
 export function startMqtt(env = process.env) {
   const { MQTT_URL, MQTT_USER, MQTT_PASS } = env;
   if (!MQTT_URL) {
     console.log('[mqtt] MQTT_URL이 없어 장치 값 없이 실행해요');
     return null;
   }
-  const client = mqtt.connect(MQTT_URL, {
+  client = mqtt.connect(MQTT_URL, {
     username: MQTT_USER,
     password: MQTT_PASS,
     reconnectPeriod: 5000, // 끊기면 5초마다 다시 접속

@@ -1,7 +1,7 @@
 // 창문 카드 (반자동 제어): 현재 상태 + Rule 엔진 추천 + 원탭 실행
 // 시스템은 추천만 하고, 실제로 여닫는 건 사람이 버튼을 눌러서 한다 (학생 안전).
 // compact: 제어 탭처럼 [열기][닫기] 두 버튼으로 보여 줄 때
-// locked: 상태는 보여 주되 버튼만 잠글 때 (라이브 모드, 실제 명령 연결 전)
+// locked: 상태는 보여 주되 버튼만 잠글 때 (라이브 모드: 비밀번호 입력 전, 명령 확인 중)
 // missing: 라이브 모드에서 창문 장치가 아직 연결되지 않음(null) → '센서 미연결', 버튼 비활성화
 import { StyleSheet, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';

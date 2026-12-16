@@ -41,6 +41,23 @@ async function serveLive(page, body) {
   await page.route('**/api/health', (r) => r.fulfill({ json: { ok: true, keySet: false } }))
 }
 
+// 가짜 장치: /api/control에 온 요청을 모으고, board.power를 공기청정기 상태로 보고한다 (창문은 명령대로 바로 움직임)
+async function serveControl(page, board) {
+  const sent = []
+  await serveLive(page, () => {
+    const p = payload({ pm25: 12, co2: 600 })
+    return { ...p, purifier: { ...p.purifier, online: true, power: board.power }, window: { ...p.window, online: true, open: Boolean(board.open) } }
+  })
+  await page.route('**/api/control', (r) => {
+    const body = r.request().postDataJSON()
+    sent.push(body)
+    if (body.password !== 'e2e-pw') return r.fulfill({ status: 401, json: { error: '조작 비밀번호가 맞지 않아요' } })
+    if (body.device === 'window') board.open = body.action === 'open'
+    return r.fulfill({ json: { ok: true } })
+  })
+  return sent
+}
+
 // 관리자 웹: 로그인 → 왼쪽 아래 '데이터' 전환에서 '실제 센서'
 async function webLive(page) {
   await login(page)
@@ -83,7 +100,7 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByRole('alert')).toHaveCount(0)
   })
 
-  test('메뉴마다 실제 값만 보이고, 제어 버튼은 잠겨 있다', async ({ page }) => {
+  test('메뉴마다 실제 값만 보이고, 제어 버튼은 비밀번호 전까지 잠겨 있다', async ({ page }) => {
     await serveLive(page, () => payload())
     await webLive(page)
     const menu = (name) => page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name }).click()
@@ -99,6 +116,31 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByRole('heading', { name: '판단 기준값' })).toBeVisible()
     await page.getByRole('main').getByRole('button', { name: '로그아웃' }).click()
     await expect(page).toHaveURL(/\/login/)
+  })
+
+  test('원격 제어: 틀린 비밀번호는 다시 잠기고, 장치가 켜졌다고 보고해야 성공', async ({ page, consoleErrors }) => {
+    const board = { power: false }
+    const sent = await serveControl(page, board)
+    await webLive(page)
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '장치 제어' }).click()
+    const on = page.getByRole('button', { name: '공기청정기 켜기' })
+    const unlock = async (pw) => {
+      await page.getByLabel('조작 비밀번호').fill(pw)
+      await page.getByRole('button', { name: '조작 시작하기' }).click()
+    }
+    await unlock('wrong')
+    await on.click()
+    await expect(page.getByText('조작 비밀번호가 맞지 않아요')).toBeVisible()
+    await expect(on).toBeDisabled()
+    // 일부러 낸 401은 브라우저가 콘솔 에러로 남긴다. 그 한 건만 확인하고 뺀다
+    expect(consoleErrors.splice(0)).toEqual([expect.stringContaining('401')])
+    await unlock('e2e-pw')
+    await on.click()
+    await expect(page.getByText('명령을 보내고 장치를 확인하고 있어요')).toBeVisible()
+    await expect(page.locator('.live-rows', { hasText: '공기청정기' })).toContainText('꺼짐') // 보고 전에는 화면이 먼저 바뀌지 않는다
+    board.power = true
+    await expect(page.getByText('공기청정기를 켰어요')).toBeVisible()
+    expect(sent.at(-1)).toEqual({ device: 'purifier', action: 'on', password: 'e2e-pw' })
   })
 
   test('값이 바뀌면 다시 받아 온다', async ({ page }) => {
@@ -185,6 +227,20 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(v('아직 실제 센서와 연결되지 않았어요')).toBeVisible()
     await page.getByRole('tab', { name: '기록' }).click()
     await expect(v('저장된 기록이 없어요')).toBeVisible()
+  })
+
+  test('원격 제어: 비밀번호를 넣으면 창문 버튼이 열리고, 홈에서도 조작된다', async ({ page }) => {
+    const sent = await serveControl(page, { power: false })
+    await appLogin(page)
+    await page.getByRole('tab', { name: '제어' }).click()
+    await page.getByLabel('조작 비밀번호').fill('e2e-pw')
+    await page.getByRole('button', { name: '조작 시작하기' }).click()
+    await page.getByRole('radio', { name: '창문 열기' }).click()
+    await expect(page.getByText('창문을 열었어요').filter({ visible: true }).first()).toBeVisible()
+    await page.getByRole('tab', { name: '홈' }).click()
+    await page.getByRole('button', { name: '창문 닫기' }).click()
+    await expect(page.getByText('창문을 닫았어요').filter({ visible: true }).first()).toBeVisible()
+    expect(sent.map((s) => s.action)).toEqual(['open', 'close'])
   })
 
   test('실내 센서 미연결: 숫자 대신 "-", 창문 버튼은 비활성화, 날씨 한 줄', async ({ page }) => {
