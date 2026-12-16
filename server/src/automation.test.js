@@ -58,15 +58,15 @@ test('실행하면 안 될 때는 보내지 않고 이유를 남긴다', async (
   }
 });
 
-test('창문: 시간이 돼도 사람이 누르기 전에는 움직이지 않는다', async () => {
-  const { w, a, ask, add, one } = setup();
-  const { id } = (await add('window', 'open')).body;
-  assert.equal((await ask({ op: 'run', id })).status, 409); // 아직 시간 전
-  w.now += 10 * MIN; await a.tick(); await a.tick();
-  assert.deepEqual([(await one()).status, w.sent.length], ['confirm', 0]);
-  assert.equal((await ask({ op: 'run', id })).body.schedules[0].status, 'sent');
-  assert.deepEqual(w.sent[0][1], { window: 'open', by: 'user' });
-  assert.equal((await ask({ op: 'run', id })).status, 409); // 두 번 눌러도 한 번만
+test('창문 예약: 시간 전에는 움직이지 않고, 시간이 되면 한 번만 보낸다', async () => {
+  const { w, a, add, one } = setup();
+  await add('window', 'open');
+  w.now += 9 * MIN; await a.tick();
+  assert.equal(w.sent.length, 0);
+  w.now += 1 * MIN; await a.tick(); await a.tick();
+  assert.deepEqual(w.sent, [['iot3/window/cmd/window/fmt/json', { window: 'open', by: 'user' }]]);
+  w.now += 1000; w.value = true; w.at = w.now; await a.tick();
+  assert.equal((await one()).status, 'done');
 });
 
 test('취소한 예약은 실행되지 않는다', async () => {

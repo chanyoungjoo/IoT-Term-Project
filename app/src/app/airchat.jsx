@@ -116,8 +116,6 @@ export default function AirChat() {
       chat.updateMessage(m.id, { card: { ...card, busy: true, error: null } });
       const { id, error } = await chat.addSchedule(card);
       chat.updateMessage(m.id, { card: error ? { ...card, error } : { ...card, status: 'booked', scheduleId: id } });
-    } else if (action === 'schedule:run') {
-      chat.runSchedule(card.scheduleId);
     } else if (action === 'schedule:book') {
       const sc = chat.addSchedule(card);
       chat.updateMessage(m.id, { card: { ...card, status: 'booked', scheduleId: sc.id } });
@@ -142,7 +140,7 @@ export default function AirChat() {
   const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
   // 실제 시간표가 없으므로 실제 센서 모드에서는 '시험 시간' 추천 질문을 뺀다
   const chips = (lastAi?.chips ?? DEFAULT_CHIPS).filter((c) => !live || !c.includes('시험'));
-  const autoCount = chat.schedules.filter((x) => ['pending', 'sent', 'confirm'].includes(x.status)).length + chat.rules.filter((r) => r.on).length;
+  const autoCount = chat.schedules.filter((x) => ['pending', 'sent'].includes(x.status)).length + chat.rules.filter((r) => r.on).length;
   const canSend = input.trim().length > 0 && !thinking;
   // ── 키보드 피하기 ─────────────────────────────
   // 입력창 아래 여백은 평소 그대로(탭바 높이) 두고, 키보드가 오면 입력창을 위로 "이동"만 시킨다.
@@ -262,7 +260,7 @@ export default function AirChat() {
       <AutomationsSheet
         visible={sheet} onClose={() => setSheet(false)}
         schedules={chat.schedules} rules={chat.rules}
-        onCancel={chat.cancelSchedule} onToggle={chat.toggleRule} onRun={chat.runSchedule}
+        onCancel={chat.cancelSchedule} onToggle={chat.toggleRule}
         live={Boolean(live)} needPassword={needPassword}
       />
     </View>
