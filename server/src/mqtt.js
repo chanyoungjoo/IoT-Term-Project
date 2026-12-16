@@ -21,6 +21,9 @@ export function record(topic, payload, now = Date.now()) {
     return false;
   }
   if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+  // 가상 센서(sim: 1)가 켜져 있는 동안 진짜 센서 값은 버린다 (MQTT.md 8-1번)
+  const prev = last.get(m[1]);
+  if (prev?.d.sim === 1 && isFresh(prev, now) && !('sim' in d)) return false;
   last.set(m[1], { d, at: now });
   return true;
 }

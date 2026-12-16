@@ -144,6 +144,33 @@ test.describe('관리자 웹 (라이브)', () => {
     expect(sent.at(-1)).toEqual({ device: 'purifier', action: 'on', password: 'e2e-pw' })
   })
 
+  test('가상 센서: 비밀번호가 있어야 켜지고, 켜져 있는 동안 가상 센서라고 표시한다', async ({ page }) => {
+    let virtual = false
+    const sent = []
+    await serveLive(page, () => ({ ...payload(), virtual }))
+    await page.route('**/api/control', (r) => {
+      const { device, action } = r.request().postDataJSON()
+      sent.push(`${device}:${action}`)
+      virtual = action === 'start'
+      return r.fulfill({ json: { ok: true } })
+    })
+    await webLive(page)
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '장치 제어' }).click()
+    const start = page.getByRole('button', { name: '가상 센서 시작' })
+    const badge = page.locator('.live-badge')
+    await expect(start).toBeDisabled()
+    await expect(badge).toHaveText('LIVE')
+    await page.getByLabel('조작 비밀번호').fill('e2e-pw')
+    await page.getByRole('button', { name: '조작 시작하기' }).click()
+    await start.click()
+    await expect(badge).toHaveText('가상 센서')
+    await expect(page.getByText(/가상 센서값 \(시연용\)/)).toBeVisible()
+    await expect(page.getByText(/가상 센서를 켰어요/)).toBeVisible()
+    await page.getByRole('button', { name: '정지' }).click()
+    await expect(badge).toHaveText('LIVE')
+    expect(sent).toEqual(['sim:start', 'sim:stop'])
+  })
+
   test('값이 바뀌면 다시 받아 온다', async ({ page }) => {
     let pm25 = 20
     await serveLive(page, () => payload({ pm25 }))
@@ -214,6 +241,45 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(v('1,234')).toBeVisible()
     await expect(v('방금 받았어요')).toBeVisible()
     await expect(page.getByText('시연용 상태 전환')).toHaveCount(0)
+  })
+
+  test('가상 센서: 설정 탭에서 비밀번호가 있어야 켜고 끌 수 있다', async ({ page }) => {
+    let virtual = false
+    const sent = []
+    await serveLive(page, () => ({ ...payload(), virtual }))
+    await page.route('**/api/control', (r) => {
+      const { device, action } = r.request().postDataJSON()
+      sent.push(`${device}:${action}`)
+      virtual = action === 'start'
+      return r.fulfill({ json: { ok: true } })
+    })
+    await appLogin(page)
+    const settings = page.getByRole('tab', { name: '설정' })
+    const sw = page.getByRole('switch', { name: '가상 센서' })
+    await settings.click()
+    await expect(sw).toBeDisabled()
+    await page.getByRole('button', { name: '비밀번호 입력하기' }).click() // 제어 탭으로 간다
+    await page.getByLabel('조작 비밀번호').fill('e2e-pw')
+    await page.getByRole('button', { name: '조작 시작하기' }).click()
+    await settings.click()
+    await sw.click()
+    await expect(page.getByText('켜짐 · 10분 뒤 저절로 꺼져요')).toBeVisible()
+    await expect(sw).toBeChecked()
+    await sw.click()
+    await expect(sw).not.toBeChecked()
+    expect(sent).toEqual(['sim:start', 'sim:stop'])
+    await page.getByRole('radio', { name: '시연 데이터' }).click()
+    await expect(sw).toHaveCount(0) // 시연 데이터에서는 보이지 않는다
+  })
+
+  test('가상 센서가 켜져 있으면 LIVE 대신 가상 센서라고 표시한다', async ({ page }) => {
+    await serveLive(page, () => ({ ...payload(), virtual: true }))
+    await appLogin(page)
+    const v = page.getByText('가상 센서', { exact: true }).filter({ visible: true })
+    await expect(v.first()).toBeVisible()
+    await expect(page.getByText('LIVE', { exact: true }).filter({ visible: true })).toHaveCount(0)
+    await page.getByRole('tab', { name: '제어' }).click()
+    await expect(v.first()).toBeVisible()
   })
 
   test('제어는 실제 상태만, 기록은 더미 대신 안내', async ({ page }) => {

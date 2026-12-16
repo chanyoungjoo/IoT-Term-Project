@@ -6,6 +6,7 @@ import { useScrollTop } from '../useScrollTop';
 import Constants from 'expo-constants';
 import { THRESHOLDS } from '../../../shared/rules';
 import { currentTeacher, getRoom, school, setDataMode, useDataMode } from '../api';
+import { VirtualSensorCard } from '../LiveTabs';
 import { useAppState } from '../store';
 import { C } from '../theme';
 import { T, Card, Header, Segmented } from '../ui';
@@ -56,6 +57,8 @@ export default function Settings() {
             : '발표·개발용 시연 데이터예요. 실제 센서값이 아니에요.'}
         </T>
       </Card></FadeIn>
+
+      {mode === 'live' && <FadeIn delay={130}><VirtualSensorCard onPassword={() => router.navigate('/control')} /></FadeIn>}
 
       {mode === 'dummy' && <FadeIn delay={130}><Card style={s.section}>
         <T w={600} size={13} color={C.textSub}>내 교실 관리</T>

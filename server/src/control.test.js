@@ -35,6 +35,14 @@ test('거절하는 요청은 아무 명령도 보내지 않는다', async () => 
   }
 });
 
+test('가상 센서: 센서가 끊겨 있어도 켤 수 있고, 비밀번호는 필요하다', async () => {
+  const offline = { isOnline: () => false };
+  const start = { device: 'sim', action: 'start', password: 'secret-1' };
+  assert.deepEqual(await run(start, offline), { status: 200, sent: [['iot3/indoor/cmd/sim/fmt/json', { d: { sim: 'start', by: 'user' } }]] });
+  assert.deepEqual(await run({ ...start, password: 'x' }, offline), { status: 401, sent: [] });
+  assert.deepEqual(await run({ ...start, action: 'on' }), { status: 400, sent: [] });
+});
+
 test('브로커에 못 보내면 성공이라고 답하지 않는다', async () => {
   assert.equal((await run(on, { publish: async () => { throw new Error('offline'); } })).status, 503);
 });
