@@ -231,7 +231,7 @@ export function alertText(e) {
     : `CO₂ ${Math.round(e.value).toLocaleString('ko-KR')}ppm (기준 ${THRESHOLDS.co2High.toLocaleString('ko-KR')})`;
 }
 
-// 실외 값 출처 한 줄 (웹·앱 공용): 센서를 쓰면 "실외 센서", 공공 API로 바꿨으면 왜 바꿨는지까지
+// 실외 값 출처 한 줄 (웹·앱 공용): 센서를 쓰면 "실외 센서", 공공 API로 바꿨으면 센서에 무슨 일이 있는지까지
 // pickOutdoorPm(rules.js)과 같은 순서로 판단한다
 export function outdoorSourceText(outdoor) {
   const { pm25, source } = pickOutdoorPm(outdoor);
@@ -240,7 +240,6 @@ export function outdoorSourceText(outdoor) {
   const why = !s ? '실외 센서 미연결'
     : !s.online ? '실외 센서 연결 끊김'
     : s.pm25 == null ? '실외 센서 값 없음'
-    : s.humidity != null ? `실외 습도 ${s.humidity}%라 센서 대신` // 고습이면 미세먼지 센서가 높게 읽는다
-    : `기상청 습도 ${outdoor.weather?.humidity}%라 센서 대신`;
-  return pm25 == null ? `받은 값 없음 (${why})` : `공공 API (${why})`;
+    : null; // 고습: 이유는 옆 칸의 실외 습도(주황색)로 보여 준다
+  return (pm25 == null ? '받은 값 없음' : '공공 API') + (why ? ` (${why})` : '');
 }

@@ -214,9 +214,9 @@ test.describe('관리자 웹 (라이브)', () => {
     })
     await webLive(page)
     const out = stat(page, '실외', 'PM2.5')
-    await expect(out).toContainText('공공 API (기상청 습도 92%라 센서 대신)')
+    await expect(out).toContainText(/공공 API$/)
     await expect(out).not.toContainText('70') // 부풀어 읽힌 센서 값은 판단에 쓰지 않는다
-    await expect(stat(page, '실외', '습도')).toContainText('92%기상청')
+    await expect(stat(page, '실외', '습도')).toContainText('92%공공 API')
   })
 
   test('가상 센서의 실외 습도가 80%를 넘으면 공공 API 값으로 바뀌고, 실내 습도는 그대로다', async ({ page }) => {
@@ -232,10 +232,10 @@ test.describe('관리자 웹 (라이브)', () => {
     await webLive(page)
     await expect(stat(page, '실외', 'PM2.5')).toContainText('25㎍/㎥실외 센서')
     await expect(stat(page, '실외', '습도')).toContainText('78%가상 센서')
-    await expect(stat(page, '실외', '온도')).toContainText('-2°C기상청')
+    await expect(stat(page, '실외', '온도')).toContainText('-2°C공공 API')
     const indoor = await stat(page, '실내', '습도').textContent()
     humidity = 90
-    await expect(stat(page, '실외', 'PM2.5')).toContainText('13㎍/㎥공공 API (실외 습도 90%라 센서 대신)')
+    await expect(stat(page, '실외', 'PM2.5')).toContainText(/13㎍\/㎥공공 API$/)
     await expect(stat(page, '실외', '습도')).toHaveClass(/tone-warn/)
     await expect(stat(page, '실내', '습도')).toHaveText(indoor)
   })
