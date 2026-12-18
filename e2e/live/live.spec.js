@@ -199,7 +199,7 @@ test.describe('관리자 웹 (라이브)', () => {
     const pm = page.locator('.stat', { hasText: '실내 PM2.5' })
     await expect(pm).toContainText('20')
     pm25 = 51
-    await expect(pm).toContainText('51', { timeout: 12_000 }) // 5초마다 받아 옴
+    await expect(pm).toContainText('51') // 1초마다 받아 옴
   })
 
   test('실외 보드에는 습도가 없어서, 비 오는 날(기상청 습도 80% 이상)은 공공 API 값을 쓴다', async ({ page }) => {

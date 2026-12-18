@@ -23,7 +23,8 @@ import * as d from './dummyData.js';
 import { judgeRoom, decide, pickOutdoorPm, outdoorStatus, recommendWindow, THRESHOLDS } from './rules.js';
 
 export const LIVE_URL = '/api/live';
-export const LIVE_POLL_MS = 5000; // 5초마다 받아 온다
+export const LIVE_POLL_MS = 1000; // 1초마다 받아 온다 (장치는 5초마다 + 움직인 직후에 보고)
+const LIVE_TIMEOUT_MS = 15000; // 서버가 공공 API를 기다리는 시간(10초)보다 조금 길게
 export const LIVE_STALE_MS = 60000; // 1분 넘게 못 받으면 '끊김'으로 본다
 
 // 응답이 약속한 형태인지 확인. 하나라도 빠지면 화면에 쓰지 않는다 (더미로 채우지 않음).
@@ -136,17 +137,25 @@ export function createLiveStore({ url = LIVE_URL, intervalMs = LIVE_POLL_MS, fet
     listeners.forEach((l) => l());
   };
 
-  async function poll() {
+  async function request() {
+    const ctrl = new AbortController();
+    const limit = setTimeout(() => ctrl.abort(), LIVE_TIMEOUT_MS); // 응답이 영영 안 와도 다음 요청이 막히지 않게
     try {
-      const res = await (fetchFn ?? globalThis.fetch)(url, { headers: { accept: 'application/json' } });
+      const res = await (fetchFn ?? globalThis.fetch)(url, { headers: { accept: 'application/json' }, signal: ctrl.signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const body = await res.json();
       if (!isLivePayload(body)) throw new Error('응답 형태가 약속과 달라요');
       set({ data: body, lastReceivedAt: Date.now(), error: null });
     } catch (e) {
       set({ error: e.message }); // 이전 data는 그대로 두고, 화면에서 끊김으로 표시
+    } finally {
+      clearTimeout(limit);
     }
   }
+
+  // 앞 요청이 끝나기 전에는 새로 보내지 않는다: 느린 망에서 요청이 쌓이거나, 늦게 온 옛 값이 새 값을 덮지 않게
+  let running = null;
+  const poll = () => (running ??= request().finally(() => { running = null; }));
 
   return {
     getState: () => state,
@@ -159,7 +168,7 @@ export function createLiveStore({ url = LIVE_URL, intervalMs = LIVE_POLL_MS, fet
         if (listeners.size === 0) { clearInterval(timer); timer = null; }
       };
     },
-    poll, // 테스트용
+    poll, // 장치 조작 확인(control.js)과 테스트용
   };
 }
 

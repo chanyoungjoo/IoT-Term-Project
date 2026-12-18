@@ -44,7 +44,7 @@ export function TrendChart({ title, lines, limit, unit }) {
       </Card>
     )
   }
-  // 시간축 끝은 값을 받은 시각: 화면이 5초마다 다시 그려져도 축이 그대로라 선이 매번 처음부터 그려지지 않는다
+  // 시간축 끝은 값을 받은 시각: 화면이 1초마다 다시 그려져도 축이 그대로라 선이 매번 처음부터 그려지지 않는다
   const now = at
   const top = Math.ceil(Math.max(limit, ...shown.flatMap((p) => lines.map((l) => p[l.key] ?? 0))) * 1.15)
   const sims = simRanges(shown)
