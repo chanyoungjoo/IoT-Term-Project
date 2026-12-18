@@ -101,7 +101,7 @@ class VirtualSensorTest(unittest.TestCase):
 
     def test_한_바퀴_동안_팬이_한_번_켜졌다_꺼진다(self):
         self.sensor.on_command({"sim": "start"})
-        self.run_for(180)
+        self.run_for(app.SIM_POINTS[-1][0])
         self.assertEqual(self.sent, ["off", "on", "off"])
         co2 = [d["co2"] for dev, d in self.out if dev == "indoor"]
         self.assertTrue(max(co2) > app.CO2[0] + 200 and min(co2) < 650)
@@ -128,7 +128,7 @@ class VirtualSensorTest(unittest.TestCase):
 
 class MainTest(unittest.TestCase):
     def test_io7app이_부르는_방식대로_불러도_동작한다(self):
-        handlers, injects, out = {}, [], []
+        handlers, injects, out, cmds = {}, [], [], []
 
         class FakeApp:
             def on(self, topic):
@@ -143,17 +143,22 @@ class MainTest(unittest.TestCase):
             def publish(self, topic, payload):
                 out.append((topic, payload))
 
-            def send_cmd(self, *args):
-                pass
+            def send_cmd(self, device, cmd, data):
+                cmds.append(data)
 
             def run(self):
+                handlers["iot3/purifier/cmd/purifier/fmt/json"]({"purifier": "on", "by": "user"})
+                handlers["iot3/indoor/evt/status/fmt/json"]({"pm25": 12})
+                assert cmds == []  # 수동 조작 뒤에는 자동 제어가 멈춰 있다
                 handlers["iot3/indoor/cmd/sim/fmt/json"]({"sim": "start", "by": "user"})
+                handlers["iot3/indoor/evt/status/fmt/json"](out[0][1]["d"])
                 injects[0](None)  # io7app 0.2.0은 주기 함수에 payload 하나를 넘긴다
 
         with mock.patch.dict(sys.modules, io7app=types.SimpleNamespace(App=FakeApp)):
             app.main()
         self.assertEqual([t for t, _ in out], ["iot3/indoor/evt/status/fmt/json", "iot3/outdoorpm/evt/status/fmt/json"] * 2)
         self.assertEqual(out[0][1]["d"]["sim"], 1)
+        self.assertEqual(cmds, [{"purifier": "off", "by": "auto"}])  # 가상 센서를 시작하면 멈춤이 풀린다
 
 
 if __name__ == "__main__":

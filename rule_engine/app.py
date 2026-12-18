@@ -36,6 +36,10 @@ class RuleEngine:
             self.paused_until = self.clock() + MANUAL_PAUSE_SEC
             print(f"수동 조작({self.commanded}) → {MANUAL_PAUSE_SEC}초 동안 자동 제어 멈춤")
 
+    def resume(self):
+        """수동 조작으로 멈춘 자동 제어를 바로 다시 켠다 (가상 센서 시작 때)."""
+        self.paused_until = None
+
     def value(self, device, field):
         """최근 값. 끊겼거나 숫자가 아니면 None (추측하지 않음)"""
         data, at = self.last.get(device, ({}, 0))
@@ -76,8 +80,9 @@ class RuleEngine:
 
 
 # 가상 센서 시나리오: (초, CO2, 실내 PM2.5). 사이 값은 직선으로 잇고, 끝나면 처음부터 반복한다
-SIM_POINTS = [(0, 600, 12), (30, 600, 12), (75, 1300, 12), (120, 800, 55), (150, 600, 34), (180, 600, 12)]
-SIM_SEC = 5              # 보내는 주기 (진짜 센서와 같게)
+# 한 바퀴 1분: 약 3초 뒤 창문 열기 추천(30초쯤 유지) → 약 35초 뒤 팬 켜짐 → 약 53초 뒤 팬 꺼짐
+SIM_POINTS = [(0, 600, 12), (5, 1300, 12), (30, 1200, 12), (38, 800, 55), (48, 700, 50), (55, 600, 20), (60, 600, 12)]
+SIM_SEC = 2              # 보내는 주기 (짧은 시나리오라 진짜 센서의 5초보다 자주)
 SIM_STOP_SEC = 10 * 60   # 끄는 걸 잊어도 이 시간 뒤에 멈춘다
 
 
@@ -154,6 +159,8 @@ def main():
 
     @app.on("iot3/indoor/cmd/sim/fmt/json")
     def sim_cmd(data):
+        if data.get("sim") == "start":
+            engine.resume()  # 조금 전에 버튼을 눌렀어도 시연에서는 자동 제어가 바로 보이게
         sensor.on_command(data)
 
     @app.inject(every=SIM_SEC)
