@@ -34,14 +34,16 @@ export function judgeRoom({ pm25, co2 }) {
 // ─────────────────────────────────────────────
 // 2. 실외 PM2.5 값 고르기 (센서 + 공공 API 보완)
 // - 센서 정상 + 습도 낮음 → 센서 값
+//   습도는 실외 센서 값, 없으면 공공 API(기상청) 습도 (실외 보드 PMS7003에는 습도가 없음)
 // - 센서 이상 또는 고습 → API 값
 // - 둘 다 없음 → null (알 수 없음)
 // return: { pm25: number|null, source: 'sensor'|'api'|'unknown' }
 // ─────────────────────────────────────────────
-export function pickOutdoorPm({ sensor, api }) {
+export function pickOutdoorPm({ sensor, api, weather }) {
+  const humidity = sensor?.humidity ?? weather?.humidity; // 둘 다 모르면 고습으로 보지 않는다
   const sensorOk =
     sensor && sensor.online && sensor.pm25 != null &&
-    (sensor.humidity ?? 0) < THRESHOLDS.outdoorHumidityHigh;
+    (humidity ?? 0) < THRESHOLDS.outdoorHumidityHigh;
   if (sensorOk) return { pm25: sensor.pm25, source: 'sensor' };
 
   const apiOk = api && api.pm25 != null && (api.ageMinutes ?? 0) <= THRESHOLDS.apiMaxAgeMinutes;

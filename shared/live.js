@@ -244,6 +244,7 @@ export function outdoorSourceText(outdoor) {
   const why = !s ? '실외 센서 미연결'
     : !s.online ? '실외 센서 연결 끊김'
     : s.pm25 == null ? '실외 센서 값 없음'
-    : `실외 습도 ${s.humidity}%라 센서 대신`; // 고습이면 미세먼지 센서가 높게 읽는다
+    : s.humidity != null ? `실외 습도 ${s.humidity}%라 센서 대신` // 고습이면 미세먼지 센서가 높게 읽는다
+    : `기상청 습도 ${outdoor.weather?.humidity}%라 센서 대신`;
   return pm25 == null ? `받은 값 없음 (${why})` : `공공 API (${why})`;
 }
