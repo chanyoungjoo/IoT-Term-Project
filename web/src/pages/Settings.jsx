@@ -203,7 +203,7 @@ export function AccountSection({ logout }) {
   return (
     <Card title="계정">
       <div className="setting-row">
-        <div><strong>{user.name} {user.role}</strong><span>{user.school} 행정실 · 아이디 {user.id} · {user.email}</span></div>
+        <div><strong>{user.name}</strong><span>{user.school}</span></div>
       </div>
       <div className="setting-row">
         <div><strong>비밀번호 변경</strong><span>{msg ? msg.text : '8자 이상, 영문+숫자+특수문자'}</span></div>

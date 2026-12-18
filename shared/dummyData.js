@@ -172,9 +172,9 @@ export const alertHistory = [
   },
   {
     id: 'h4', day: '오늘', time: '09:15', roomId: '1-3', tag: '제어', status: 'done',
-    text: '공기청정기 풍량을 중으로 변경', action: '김민수 주무관 수동 변경',
+    text: '공기청정기 풍량을 중으로 변경', action: 'admin 수동 변경',
     metric: null, trend: null,
-    steps: [{ time: '09:15', text: '김민수 주무관이 웹에서 풍량을 중으로 바꿨어요' }],
+    steps: [{ time: '09:15', text: 'admin이 웹에서 풍량을 중으로 바꿨어요' }],
   },
   {
     id: 'h5', day: '오늘', time: '08:47', roomId: 's-3', tag: '주의', status: 'open',
@@ -260,8 +260,8 @@ export const appHomeStates = {
 };
 
 // 사용자 앱 로그인 사용자 (더미)
-export const currentTeacher = { name: '이지은', roomIds: ['2-2', 's-1'], defaultRoomId: '2-2' };
-export const currentAdmin = { name: '김민수', role: '주무관', org: '○○초등학교 행정실' };
+export const currentTeacher = { name: 'admin', roomIds: ['2-2', 's-1'], defaultRoomId: '2-2' };
+export const currentAdmin = { name: 'admin', role: '관리자', org: '○○초등학교 행정실' };
 
 // 교실별 24시간 추이. 2학년 2반 외에는 2학년 2반 곡선을 현재값 비율로 늘이거나 줄여 만든다.
 // shortcut: 실제 기록이 아닌 모양만 비슷한 더미, FastAPI 연결 시 서버 기록으로 교체
@@ -283,11 +283,11 @@ export const controlLog = [
   { id: 'w2', time: '09:45', roomId: '2-5', device: '창문', action: '앱에서 창문 열기 (추천 실행)', by: 'manual', who: '신태양 선생님' },
   { id: 'c1', time: '09:32', roomId: '2-4', device: '공기청정기', action: '꺼짐에서 가동, 풍량 강', by: 'auto', rule: 1, detail: '오늘 09:32, PM2.5 41' },
   { id: 'c2', time: '09:28', roomId: '2-2', device: '환기 알림', action: '담임 선생님께 환기 권장 알림 발송', by: 'auto', rule: 2, detail: '오늘 09:28, CO₂ 1,180ppm, 실외 28' },
-  { id: 'c3', time: '09:15', roomId: '1-3', device: '공기청정기', action: '풍량을 중으로 변경', by: 'manual', who: '김민수 주무관' },
+  { id: 'c3', time: '09:15', roomId: '1-3', device: '공기청정기', action: '풍량을 중으로 변경', by: 'manual', who: 'admin' },
   { id: 'c4', time: '08:40', roomId: null, device: '공기청정기', action: '정상 교실 20곳을 절전 대기로 전환', by: 'auto', rule: 5 },
-  { id: 'c5', time: '08:12', roomId: '2-2', device: '공기청정기', action: '꺼짐에서 가동, 풍량 중', by: 'manual', who: '이지은 선생님' },
+  { id: 'c5', time: '08:12', roomId: '2-2', device: '공기청정기', action: '꺼짐에서 가동, 풍량 중', by: 'manual', who: 'admin' },
   { id: 'c6', time: '어제 16:30', roomId: '2-2', device: '공기청정기', action: '절전 대기로 전환', by: 'auto', rule: 5, detail: '어제 16:30' },
-  { id: 'c7', time: '어제 13:05', roomId: '2-2', device: '공기청정기', action: '풍량 중에서 강', by: 'manual', who: '이지은 선생님' },
+  { id: 'c7', time: '어제 13:05', roomId: '2-2', device: '공기청정기', action: '풍량 중에서 강', by: 'manual', who: 'admin' },
 ];
 
 // 자동 제어 규칙 설명 (장치 제어 화면, 앱 설정)
