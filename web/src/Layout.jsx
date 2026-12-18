@@ -44,7 +44,7 @@ export default function Layout() {
     resetEdits: () => setEdits({}),
     logout,
     addLog: (entry) =>
-      setLog((l) => [{ id: `u${l.length}`, time: hhmm(), by: 'manual', who: `${user.name} ${user.role}`, ...entry }, ...l]),
+      setLog((l) => [{ id: `u${l.length}`, time: hhmm(), by: 'manual', who: user.name, ...entry }, ...l]),
   }
 
   return (
@@ -85,8 +85,8 @@ export default function Layout() {
         <div className="profile">
           <span className="avatar" aria-hidden>{user.name[0]}</span>
           <div>
-            <strong>{user.name} {user.role}</strong>
-            <span>{user.school} 행정실</span>
+            <strong>{user.name}</strong>
+            <span>{user.school}</span>
           </div>
           <button type="button" className="icon-btn" aria-label="로그아웃" title="로그아웃" onClick={logout}><LogOut size={18} aria-hidden /></button>
         </div>

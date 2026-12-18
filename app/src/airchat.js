@@ -32,7 +32,7 @@ export const DEFAULT_CHIPS = ['1분 뒤에 청정기 켜줘', '시험 시간엔 
 export const GREETING = {
   id: 'greeting',
   role: 'ai',
-  text: '안녕하세요, 선생님. **언제·어떤 조건에서** 장치를 켜고 끌지 말씀해 주세요. 지금 바로 켜고 끄는 건 제어 탭이 더 빨라요.',
+  text: '안녕하세요. **언제·어떤 조건에서** 장치를 켜고 끌지 말씀해 주세요. 지금 바로 켜고 끄는 건 제어 탭이 더 빨라요.',
   chips: DEFAULT_CHIPS,
 };
 
@@ -118,7 +118,7 @@ export function evidenceCard(ev, ctx) {
   return {
     type: 'evidence',
     items: [
-      { time: hhmm(ev.createdAt), tone: 'primary', text: `${ctx.teacher} 선생님이 AirChat으로 “${ev.quote}” 예약` },
+      { time: hhmm(ev.createdAt), tone: 'primary', text: `${ctx.teacher}이 AirChat으로 “${ev.quote}” 예약` },
       { time: hhmm(ev.ranAt), tone: 'ok', text: `실행 전 확인: 연결 정상, PM2.5 ${ev.pmAtRun} → ${ACTION_NAME[ev.action]} 실행` },
       { time: hhmm(ev.ranAt), tone: 'ok', text: `장치 응답: ${RESULT_NAME[ev.action]} ✅` },
     ],
@@ -129,7 +129,7 @@ function explain(ctx) {
   const ev = ctx.lastEvent; // 이 교실 공기청정기의 가장 최근 예약 실행
   if (ev) {
     return {
-      text: `**선생님이 ${hhmm(ev.createdAt)}에 예약한 동작**이에요. 자동 규칙 때문에 ${ADJ[ev.action]} 건 아니에요.`,
+      text: `**${hhmm(ev.createdAt)}에 직접 예약한 동작**이에요. 자동 규칙 때문에 ${ADJ[ev.action]} 건 아니에요.`,
       card: evidenceCard(ev, ctx),
       note: ctx.purifierOn && ctx.sensor.pm25 < PM_BAD
         ? `지금 교실 PM2.5는 ${ro(ctx.sensor.pm25)} 깨끗해서, 오래 켜 둘 필요는 없어요.`
@@ -289,7 +289,7 @@ export async function checkServer() {
 function eventsFor(ctx) {
   const rows = [];
   for (const s of ctx.schedules.filter((x) => x.roomId === ctx.roomId)) {
-    rows.push({ time: hhmm(s.createdAt), device: s.device, text: `선생님이 AirChat으로 “${s.quote}” 예약 (실행 예정 ${hhmm(s.at)})` });
+    rows.push({ time: hhmm(s.createdAt), device: s.device, text: `AirChat으로 “${s.quote}” 예약 (실행 예정 ${hhmm(s.at)})` });
     if (s.status === 'done') {
       rows.push({ time: hhmm(s.ranAt), device: s.device, text: `예약 실행: 장치 연결 정상, PM2.5 ${s.pmAtRun ?? '알 수 없음'} → ${ACTION_NAME[s.action]}, 장치 응답 ${RESULT_NAME[s.action]}` });
     } else if (s.status === 'skipped' || s.status === 'failed') {

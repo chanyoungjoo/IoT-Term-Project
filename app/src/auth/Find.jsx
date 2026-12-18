@@ -97,7 +97,7 @@ export function FindId({ nav }) {
       >
         <FadeIn from={16} style={[s.body, { alignItems: 'center', paddingTop: 70 }]}>
           <View style={[s.bigIcon, { backgroundColor: C.okBg }]}><ShieldCheck size={44} color={C.ok} /></View>
-          <T w={800} size={20} style={{ marginTop: 22 }} accessibilityRole="header">{found.name} 선생님의 아이디예요</T>
+          <T w={800} size={20} style={{ marginTop: 22 }} accessibilityRole="header">찾은 아이디예요</T>
           <View style={s.idCard} accessible accessibilityLabel={`아이디 ${maskId(found.id)}, 일부 가림`}>
             <T w={800} size={24} style={{ letterSpacing: 1 }}>{maskId(found.id)}</T>
             <T size={12.5} color={C.textSub} style={{ marginTop: 6 }}>{koDate(found.joinedAt)} 가입 · {found.school}</T>

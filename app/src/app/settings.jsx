@@ -28,7 +28,7 @@ export default function Settings() {
     ['실외 PM2.5', `${THRESHOLDS.outdoorPm25Bad}㎍/㎥ 이상이면 나쁨`],
   ];
   const account = [
-    ['이름', `${currentTeacher.name} 선생님`],
+    ['이름', currentTeacher.name],
     ['소속', school.name],
     ['앱 버전', Constants.expoConfig?.version ?? '-'],
   ];
@@ -41,8 +41,8 @@ export default function Settings() {
       <FadeIn delay={60}><Card style={[s.profile, { marginTop: 16 }]}>
         <View style={s.avatar}><T w={800} size={20} color={C.primaryDeep}>{currentTeacher.name[0]}</T></View>
         <View style={{ flex: 1 }}>
-          <T w={700} size={18}>{currentTeacher.name} 선생님</T>
-          <T size={13} color={C.textSub}>{school.name}, {homeRoom.name} 담임</T>
+          <T w={700} size={18}>{currentTeacher.name}</T>
+          <T size={13} color={C.textSub}>{school.name} · {homeRoom.name}</T>
         </View>
       </Card></FadeIn>
 
