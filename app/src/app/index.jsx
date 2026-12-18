@@ -17,9 +17,10 @@ import WindowCard from '../WindowCard';
 
 const fmt = (n) => n.toLocaleString('ko-KR');
 const inRange = (v, [lo, hi]) => v >= lo && v <= hi;
-// 바깥 카드 아랫줄: 날씨. 실외값이 없고 공공 API가 이유(통신장애 등)를 알려 주면 그 이유를 보여 준다
-const outdoorNote = (o, pm) => {
-  const weather = o?.weather ? `${o.weather.temperature ?? '-'}°C · ${rainText(o.weather.rainType)}` : '날씨 정보 없음';
+// 바깥 카드 아랫줄: (라이브면) 값 출처 + 날씨. 실외값이 없고 공공 API가 이유(통신장애 등)를 알려 주면 그 이유를 보여 준다
+const SOURCE = { sensor: '실외 센서 · ', api: '공공 API · ' };
+const outdoorNote = (o, pm, source) => {
+  const weather = (SOURCE[source] ?? '') + (o?.weather ? `${o.weather.temperature ?? '-'}°C · ${rainText(o.weather.rainType)}` : '날씨 정보 없음');
   return pm == null && o?.api?.pm25Flag ? `측정 중단: ${o.api.pm25Flag}\n${weather}` : weather;
 };
 const floorText = (room) => (room.floor === 's' ? '특별실' : `${school.building} ${room.floor}층`);
@@ -97,7 +98,7 @@ function HomeBody({ live }) {
           <WindowArt rule={rule} color={hero.fg} bg={hero.bg} />
           <HeroSide hero={hero} title="바깥" label="실외 PM2.5" value={outPm ?? '-'} bad={outState === 'bad'}
             status={outState === 'bad' ? '나쁨' : outState === 'good' ? '보통' : '알 수 없음'}>
-            <T w={600} size={12} color={hero.sub} style={s.centerText}>{outdoorNote(v.outdoor, outPm)}</T>
+            <T w={600} size={12} color={hero.sub} style={s.centerText}>{outdoorNote(v.outdoor, outPm, v.outSource)}</T>
           </HeroSide>
         </View>
 

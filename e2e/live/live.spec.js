@@ -202,6 +202,19 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(pm).toContainText('51', { timeout: 12_000 }) // 5초마다 받아 옴
   })
 
+  test('실외 보드에는 습도가 없어서, 비 오는 날(기상청 습도 80% 이상)은 공공 API 값을 쓴다', async ({ page }) => {
+    await serveLive(page, () => {
+      const p = payload()
+      p.outdoor.sensor = { ...p.outdoor.sensor, pm25: 70, humidity: null }
+      p.outdoor.weather = { ...p.outdoor.weather, humidity: 92 }
+      return p
+    })
+    await webLive(page)
+    const out = page.locator('.stat', { hasText: '실외 PM2.5' })
+    await expect(out).toContainText('공공 API (기상청 습도 92%라 센서 대신)')
+    await expect(out).not.toContainText('70') // 부풀어 읽힌 센서 값은 판단에 쓰지 않는다
+  })
+
   test('실내 센서 미연결: 실외 값·날씨만 보이고 나머지는 "센서 미연결"', async ({ page }) => {
     await serveLive(page, outdoorOnly)
     await webLive(page)
@@ -263,6 +276,7 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(page.getByLabel('실내 CO₂ 1,234, 환기 필요')).toBeVisible()
     await expect(page.getByLabel('실내 PM2.5 42, 나쁨')).toBeVisible()
     await expect(page.getByLabel(/^실외 PM2\.5 \d+, /)).toBeVisible() // 안과 밖이 같이 보인다
+    await expect(page.getByText(/^실외 센서 · /).filter({ visible: true }).first()).toBeVisible() // 실외 값 출처
     await expect(v('방금 받았어요')).toBeVisible()
     await expect(page.getByText('시연용 상태 전환')).toHaveCount(0)
   })
