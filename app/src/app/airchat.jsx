@@ -51,7 +51,7 @@ export default function AirChat() {
       const v = live.status === 'ok' ? live.view : null;
       return {
         ctx: {
-          now: Date.now(), roomId: live.view?.room.id, roomName: live.view?.room.name ?? '우리 교실', teacher: currentTeacher.name,
+          live: true, now: Date.now(), roomId: live.view?.room.id, roomName: live.view?.room.name ?? '우리 교실', teacher: currentTeacher.name,
           sensor: v?.sensor ?? {}, purifierOn: v?.purifier?.online ? v.purifier.power : null,
           windowOpen: v?.window?.online ? v.window.open : null, timetable: '정보 없음',
           schedules: chat.schedules.map((x) => ({ ...x, roomId: live.view?.room.id })), rules: chat.rules, draftRule: draftMsg?.card ?? null,

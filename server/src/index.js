@@ -15,7 +15,7 @@ import { getLive, readOutdoorSensor, readRoomSensor } from './live.js';
 import { outdoorStatus, pickOutdoorPm } from '../../shared/rules.js';
 import { control } from './control.js';
 import { createAutomation } from './automation.js';
-import { createHistory } from './history.js';
+import { createHistory, eventLog } from './history.js';
 import { createTrend } from './trend.js';
 import { getLast, isFresh, publishCommand, startMqtt } from './mqtt.js';
 
@@ -172,7 +172,9 @@ const server = http.createServer(async (req, res) => {
       if (!message) throw new HttpError(400, '메시지가 비어 있어요');
       if (message.length > MAX_MESSAGE) throw new HttpError(400, `메시지는 ${MAX_MESSAGE}자 이내로 보내 주세요`);
       if (!takeQuota()) throw new HttpError(429, '오늘 AirChat 사용량을 모두 썼어요');
-      const result = await chat({ message, history: body.history, context: body.context });
+      // 시연 데이터 대화에는 실제 장치 기록을 섞지 않는다
+      const log = body.context?.live === true && history ? (device) => eventLog(history.list(1), device) : undefined;
+      const result = await chat({ message, history: body.history, context: body.context, log });
       return sendJson(res, 200, result);
     }
 

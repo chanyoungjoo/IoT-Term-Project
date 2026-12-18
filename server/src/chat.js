@@ -148,10 +148,10 @@ function buildMessages(history, message) {
   return out;
 }
 
-// 조회 도구 실행 (지금은 앱이 보낸 기록, 나중에 Node-RED/InfluxDB 조회로 교체)
-function runLookup(name, input, ctx) {
+// 조회 도구 실행: 앱이 보낸 예약 기록 + 서버에 저장된 실제 제어 이력(log, 실제 센서 모드만)
+function runLookup(name, input, ctx, log) {
   if (name === 'get_event_log') {
-    const rows = ctx.events.filter((e) => e.device === input?.device);
+    const rows = [...ctx.events.filter((e) => e.device === input?.device), ...(log?.(input?.device) ?? [])];
     return rows.length ? rows : { message: '최근 기록 없음' };
   }
   return { error: 'unknown tool' };
@@ -159,7 +159,8 @@ function runLookup(name, input, ctx) {
 
 // ── 대화 1회 처리 ───────────────────────────────────────────
 // return { text, proposal: { type: 'schedule'|'rule', input } | null, lookedUpLog, usage }
-export async function chat({ message, history, context }) {
+// log(device): 실제 제어 이력을 돌려주는 함수 (없으면 앱이 보낸 기록만 본다)
+export async function chat({ message, history, context, log }) {
   const ctx = cleanContext(context);
   const messages = buildMessages(history, message);
   const usage = { input: 0, output: 0 };
@@ -196,7 +197,7 @@ export async function chat({ message, history, context }) {
     messages.push({
       role: 'user',
       content: toolUses.map((t) => ({
-        type: 'tool_result', tool_use_id: t.id, content: JSON.stringify(runLookup(t.name, t.input, ctx)),
+        type: 'tool_result', tool_use_id: t.id, content: JSON.stringify(runLookup(t.name, t.input, ctx, log)),
       })),
     });
   }
