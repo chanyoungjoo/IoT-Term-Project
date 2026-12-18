@@ -1,5 +1,5 @@
 // 추세·알림 탭 데이터
-// - 지금은 시연용 하루치 기록(09:00~14:30)을 만들어 쓴다. 나중에 서버(InfluxDB 등) 조회 API로 바꿀 때
+// - 지금은 시연용 하루치 기록(09:00~14:30)을 만들어 쓴다. 라이브는 서버 기록(liveDay)을 쓴다. 다른 출처로 바꿀 때
 //   getTrend()가 같은 모양({ start, end, co2, pmIn, pm, events })만 돌려주면 화면은 그대로 쓸 수 있다.
 // - 기간(창문 열림·청정기 가동)과 사건 묶기는 이벤트 목록에서 코드로 계산한다.
 import { THRESHOLDS } from '../../shared/rules';
@@ -61,7 +61,7 @@ export function getTrend(_roomId) {
 }
 
 // ─── 라이브: 서버 기록 → getTrend()와 같은 모양 ───
-// trend: /api/trend 응답 (io7 InfluxDB, 10분 평균), history: /api/history 응답 (서버 SQLite). 최근 24시간만.
+// trend: /api/trend 응답 (서버 SQLite, 10분 평균), history: /api/history 응답 (서버 SQLite). 최근 24시간만.
 // m은 '어제 0시(한국 시간)'부터 센 분이라, 자정을 넘어도 그래프가 이어진다 (hm은 24로 나눈 나머지로 표시)
 const HOUR = 3600_000;
 const KST_MIN = 9 * 60;

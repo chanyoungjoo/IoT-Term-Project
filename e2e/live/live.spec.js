@@ -342,14 +342,14 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(page.getByLabel(/실외 PM2.5 추세/)).toHaveCount(0) // 실외 값이 없으면 그 그래프는 뺀다
   })
 
-  test('추이 저장소(InfluxDB)가 없어도 제어 이력·알림은 보인다', async ({ page, consoleErrors }) => {
+  test('추이를 못 받아도 제어 이력·알림은 보인다', async ({ page, consoleErrors }) => {
     await serveLive(page, () => payload())
     const now = Date.now()
     await page.route('**/api/history*', (r) => r.fulfill({ json: { events: [
       { id: 2, at: now - 60_000, kind: 'control', device: 'purifier', action: 'on', by: 'auto', sim: 0 },
       { id: 1, at: now - 61_000, kind: 'alert', metric: 'pm25', value: 38, level: 'bad', sim: 0 },
     ] } }))
-    await page.route('**/api/trend', (r) => r.fulfill({ status: 503, json: { error: '추이 저장소(InfluxDB)가 설정되지 않았어요' } }))
+    await page.route('**/api/trend', (r) => r.fulfill({ status: 503, json: { error: '추이 저장소를 열 수 없어요' } }))
     await webLive(page)
     await expect(page.getByText('추이를 불러오지 못했어요')).toBeVisible()
     await expect(page.locator('.card', { hasText: '최근 제어 이력' }).getByRole('row')).toHaveCount(2)

@@ -80,7 +80,7 @@ function TrendView({ day, title }) {
       <T w={800} size={26} accessibilityRole="header" style={{ marginTop: 8 }}>{title}</T>
 
       {/* 그래프 3장: 좌우로 넘겨 보기 */}
-      {/* 추이 값이 하나도 없으면(예: 서버에 InfluxDB 토큰이 없음) 그래프 카드는 빼고 기록만 보여 준다 */}
+      {/* 추이 값이 하나도 없으면(예: 서버를 막 켰거나 추이 조회 실패) 그래프 카드는 빼고 기록만 보여 준다 */}
       {(day.co2.length > 0 || day.pmIn.length > 0 || day.pm.length > 0) && <FadeIn delay={60}>
         <ChartPager pages={[
           day.co2.length > 0 && {

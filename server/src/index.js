@@ -6,7 +6,7 @@
 // - POST /api/automation: AirChat 예약 저장·실행 (automation.js)
 // - GET  /api/live   : 라이브 모드 값 (live.js, 형태는 shared/live.js)
 // - GET  /api/history: 제어 이력·알림 (history.js, ?days=1|7)
-// - GET  /api/trend  : 최근 24시간 센서 추이 (trend.js, io7의 InfluxDB를 읽기만 함)
+// - GET  /api/trend  : 최근 24시간 센서 추이 (trend.js, 같은 SQLite에 1분마다 저장)
 // HTTP는 Node 기본 http 모듈, 장치 값은 mqtt.js(io7 브로커 구독)로 받는다.
 import http from 'node:http';
 import { chat, MODEL } from './chat.js';
@@ -90,10 +90,12 @@ try {
 } catch (err) {
   console.error('[history] DB를 열지 못했어요:', err.message);
 }
-// 센서 추이: io7이 InfluxDB에 저장한 값을 읽기 전용 토큰으로 읽는다. 없으면 추이만 503
-const trend = process.env.INFLUX_TOKEN
-  ? createTrend({ url: process.env.INFLUX_URL || 'http://host.docker.internal:8086', token: process.env.INFLUX_TOKEN })
-  : null;
+let trend = null;
+try {
+  trend = createTrend({ path: DB_PATH });
+} catch (err) {
+  console.error('[trend] DB를 열지 못했어요:', err.message);
+}
 let automation = null;
 try {
   automation = createAutomation({
@@ -150,13 +152,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && pathname === '/api/trend') {
-      if (!trend) throw new HttpError(503, '추이 저장소(InfluxDB)가 설정되지 않았어요');
-      try {
-        return sendJson(res, 200, await trend.get());
-      } catch (err) {
-        console.error('[trend] InfluxDB 조회 실패:', err.message);
-        throw new HttpError(502, '추이를 불러오지 못했어요');
-      }
+      if (!trend) throw new HttpError(503, '추이 저장소를 열 수 없어요');
+      return sendJson(res, 200, trend.get());
     }
 
     if (req.method === 'POST' && pathname === '/api/chat') {
@@ -179,7 +176,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-startMqtt(process.env, (dev, d) => history?.onStatus(dev, d)); // MQTT_URL이 없으면 건너뜀 (장치 값은 null)
+startMqtt(process.env, (dev, d) => { history?.onStatus(dev, d); trend?.onStatus(dev, d); }); // MQTT_URL이 없으면 건너뜀 (장치 값은 null)
 if (automation) setInterval(() => automation.tick().catch((err) => console.error('[automation] 실행 오류:', err.message)), 1000);
 
 server.listen(PORT, () => {

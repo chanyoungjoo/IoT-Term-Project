@@ -70,7 +70,7 @@ export function useLive() {
   return { ...liveFreshness(state), error: state.error, view: state.data ? liveView(state.data) : null };
 }
 
-// 라이브 모드의 기록 (서버 SQLite의 제어 이력·알림, io7 InfluxDB의 센서 추이). 화면에 있는 동안만 15초마다 받는다.
+// 라이브 모드의 기록 (서버가 SQLite에 저장한 제어 이력·알림·센서 추이). 화면에 있는 동안만 15초마다 받는다.
 // { data, error } — data는 아직 못 받았으면 null. 실패해도 마지막 값은 유지한다 (더미로 채우지 않음)
 function usePoll(url) {
   const [state, setState] = useState({ data: null, error: null });
