@@ -1,5 +1,6 @@
 // 라이브 모드 화면: 엣지 서버가 보내 주는 실제 교실 1개의 값만 보여 준다.
 // 값이 없거나 끊기면 더미로 채우지 않고 "데이터 없음 · 마지막 수신 n분 전"을 표시한다.
+import { CircleCheck, TriangleAlert, Unplug, Wind } from 'lucide-react'
 import { THRESHOLDS } from '../../../shared/rules.js'
 import LiveDeviceCards from '../LiveDeviceCards.jsx'
 import LiveFrame from '../LiveFrame.jsx'
@@ -9,6 +10,7 @@ import { COLORS } from '../format.js'
 import { Meter, Stat, StatusBadge } from '../ui.jsx'
 
 const fmt = (n) => n.toLocaleString('ko-KR')
+const HERO_ICON = { ok: CircleCheck, warn: Wind, bad: TriangleAlert }
 
 export default function Live() {
   return (
@@ -25,19 +27,24 @@ function LiveBody({ v }) {
   const pmBad = has('pm25') && sensor.pm25 >= THRESHOLDS.indoorPm25Bad
   const co2High = has('co2') && sensor.co2 >= THRESHOLDS.co2High
   const NO = '센서 미연결'
-  const subOf = (k, text) => (!sensor ? NO : has(k) ? text : '데이터 없음')
+  const HeroIcon = HERO_ICON[v.judge?.level] ?? Unplug
+  // 카드 다섯 개의 높이와 줄이 같도록, 값이 없어도 빈 막대를 둔다
+  const bar = (k, max, level, text) => <><Meter value={sensor?.[k] ?? 0} max={max} level={level} /><span>{!sensor ? NO : has(k) ? text : '데이터 없음'}</span></>
   // 기준 대비 막대: 기준값이 막대의 62% 자리에 오게 한다
-  const limitOf = (k, limit, over, text) => (has(k) ? <><Meter value={sensor[k]} max={limit * 1.6} level={over ? (k === 'pm25' ? 'bad' : 'warn') : 'ok'} /><span>{text}</span></> : subOf(k))
+  const limitOf = (k, limit, over, text) => bar(k, limit * 1.6, over ? (k === 'pm25' ? 'bad' : 'warn') : 'ok', text)
 
   return (
     <>
       <section className={`live-hero ${v.judge ? `lv-${v.judge.level}` : ''}`} aria-label="지금 판단">
+        <span className="hero-icon"><HeroIcon size={34} aria-hidden /></span>
+        <div>
+          <h2>{v.decision ? v.decision.title : '실내 센서 연결을 기다리는 중이에요'}</h2>
+          {v.decision && <p>{v.decision.message}</p>}
+        </div>
         {v.judge && <StatusBadge level={v.judge.level}>{v.judge.label}</StatusBadge>}
-        <h2>{v.decision ? v.decision.title : '실내 센서 연결을 기다리는 중이에요'}</h2>
-        {v.decision && <p>{v.decision.message}</p>}
       </section>
 
-      {/* 판단에 쓰는 값(실내 PM2.5·CO₂·실외 PM2.5)을 앞에 크게, 쾌적도(온도·습도)를 뒤에 작게 */}
+      {/* 판단에 쓰는 값(실내 PM2.5·CO₂·실외 PM2.5)을 앞에, 쾌적도(온도·습도)를 뒤에 */}
       <div className="stats-row live-stats">
         <Stat label="실내 PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit={has('pm25') && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
           sub={limitOf('pm25', THRESHOLDS.indoorPm25Bad, pmBad, `기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만`)} />
@@ -45,11 +52,11 @@ function LiveBody({ v }) {
           sub={limitOf('co2', THRESHOLDS.co2High, co2High, `기준 ${fmt(THRESHOLDS.co2High)}ppm 미만`)} />
         {/* 실외 센서 값인지 공공 API 값인지, 바꿨다면 왜인지 값 아래에 적는다 */}
         <Stat label="실외 PM2.5" value={v.outPm ?? '-'} unit={v.outPm != null && '㎍/㎥'} tone={v.outState === 'bad' ? 'bad' : undefined}
-          sub={<>{v.outPm != null && <Meter value={v.outPm} max={THRESHOLDS.outdoorPm25Bad * 1.6} level={v.outState === 'bad' ? 'bad' : 'ok'} />}<span>{outdoorSourceText(outdoor)}</span></>} />
+          sub={<><Meter value={v.outPm ?? 0} max={THRESHOLDS.outdoorPm25Bad * 1.6} level={v.outState === 'bad' ? 'bad' : 'ok'} /><span>{outdoorSourceText(outdoor)}</span></>} />
         <Stat label="온도" value={has('temperature') ? sensor.temperature.toFixed(1) : '-'} unit={has('temperature') && '°C'}
-          sub={subOf('temperature', `적정 ${THRESHOLDS.comfortTemp.join('~')}°C`)} />
+          sub={bar('temperature', 40, 'info', `적정 ${THRESHOLDS.comfortTemp.join('~')}°C`)} />
         <Stat label="습도" value={has('humidity') ? sensor.humidity : '-'} unit={has('humidity') && '%'}
-          sub={subOf('humidity', `적정 ${THRESHOLDS.comfortHumidity.join('~')}%`)} />
+          sub={bar('humidity', 100, 'info', `적정 ${THRESHOLDS.comfortHumidity.join('~')}%`)} />
       </div>
 
       <div className="device-pair compact"><LiveDeviceCards purifier={v.purifier} win={v.window} windowRec={v.windowRec} /></div>

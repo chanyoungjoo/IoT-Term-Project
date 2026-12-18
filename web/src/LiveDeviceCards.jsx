@@ -10,11 +10,11 @@ export default function LiveDeviceCards({ purifier, win, windowRec }) {
     <>
       <DeviceCard
         id="window" icon={Grid2x2} name="창문" data={win} state={windowText(win)} on={win?.open} rec={windowRec}
-        actions={[['open', '창문 열기'], ['close', '창문 닫기']]}
+        actions={[['open', '열기'], ['close', '닫기']]}
       />
       <DeviceCard
         id="purifier" icon={Fan} name="공기청정기" data={purifier} state={purifierText(purifier)} on={purifier?.power}
-        actions={[['on', '공기청정기 켜기'], ['off', '공기청정기 끄기']]}
+        actions={[['on', '켜기'], ['off', '끄기']]}
       />
     </>
   )
@@ -26,20 +26,21 @@ function DeviceCard({ id, icon: Icon, name, data, state, on, rec, actions }) {
   const online = Boolean(data?.online)
   const result = device === id && message
   return (
-    <Card className={`device-card ${rec ? 'has-rec' : ''}`}>
+    <Card className={`device-card dev-${id} ${online ? (on ? 'is-on' : '') : 'is-off'} ${rec ? 'has-rec' : ''}`}>
       <div className="device-head">
         <span className={`device-icon ${online && on ? 'is-on' : ''}`}><Icon size={26} aria-hidden /></span>
         <div><h2>{name}</h2><strong className="device-state">{state}</strong></div>
+        {/* 추천은 상태 옆에 둔다: 추천이 떠도 두 장치 카드의 줄이 어긋나지 않게 */}
+        {rec && <p className="device-rec"><strong>{rec.title}</strong>{rec.reason}</p>}
       </div>
       <div className="device-actions" role="group" aria-label={`${name} 원격 제어`}>
         {actions.map(([action, label]) => (
           <button
-            key={action} type="button" className={`btn ${rec?.action === action ? 'btn-primary' : ''}`}
+            key={action} type="button" aria-label={`${name} ${label}`} className={`btn ${rec?.action === action ? 'btn-primary' : ''}`}
             disabled={!online || Boolean(pending)} onClick={() => control.send(id, action)}
           >{label}</button>
         ))}
       </div>
-      {rec && <p className="device-rec"><strong>{rec.title}</strong>{rec.reason}</p>}
       <p role="status" className={`device-note ${result && !result.ok ? 'txt-bad' : 'muted'}`}>
         {pending === id ? '명령을 보내고 장치를 확인하고 있어요' : result ? result.text : ''}
       </p>

@@ -66,32 +66,34 @@ export function LiveMonitoring() {
 export function LiveDevices() {
   return (
     <LiveFrame emptyTitle="장치 제어">
-      {({ sensor, outdoor, purifier, window: win, windowRec, virtual }) => (
+      {({ sensor, outdoor, purifier, window: win, windowRec, decision, virtual }) => (
         <>
           <ul className="conn-row" aria-label="연결 상태">
-            <Connection label="공기청정기" d={purifier} />
-            <Connection label="창문" d={win} />
             <Connection label="실내 센서" d={sensor && { online: true }} virtual={virtual} />
             <Connection label="실외 센서" d={outdoor.sensor} virtual={virtual} />
+            <Connection label="창문" d={win} />
+            <Connection label="공기청정기" d={purifier} />
           </ul>
           <div className="device-pair"><LiveDeviceCards purifier={purifier} win={win} windowRec={windowRec} /></div>
           <div className="live-split">
-            <div className="col">
-              <VirtualSensor on={virtual} />
-              <ControlLog />
-            </div>
             <Card title="자동 제어 규칙">
               <ul className="rule-list">
-                {RULES.map((r) => (
-                  <li key={r.id}>
-                    <span className="rule-no">{r.id}</span>
-                    <div><strong>{r.title}</strong><span className="muted block">{r.desc}</span></div>
-                  </li>
-                ))}
+                {RULES.map((r) => {
+                  const active = decision?.rule === r.id // 지금 판단에 쓰인 규칙을 강조한다
+                  return (
+                    <li key={r.id} className={active ? 'is-active' : ''}>
+                      <span className="rule-no">{r.id}</span>
+                      <div><strong>{r.title}</strong><span className="muted block">{r.desc}</span></div>
+                      {active && <span className="mode-pill auto">지금 적용</span>}
+                    </li>
+                  )
+                })}
               </ul>
               <p className="hint">장치를 직접 조작하면 10분 동안 멈춰요.</p>
             </Card>
+            <ControlLog limit={6} />
           </div>
+          <VirtualSensor on={virtual} />
         </>
       )}
     </LiveFrame>
@@ -109,12 +111,12 @@ function VirtualSensor({ on }) {
   const { pending, message, device } = useControl()
   const result = device === 'sim' && message
   return (
-    <Card title="가상 센서 (시연용)">
+    <Card title="가상 센서 (시연용)" className="sim-card">
       <div className="btn-group" role="group" aria-label="가상 센서">
         <button type="button" className="btn" disabled={on || Boolean(pending)} onClick={() => control.send('sim', 'start')}>가상 센서 시작</button>
         <button type="button" className="btn" disabled={!on || Boolean(pending)} onClick={() => control.send('sim', 'stop')}>정지</button>
       </div>
-      <p role="status" className={result && !result.ok ? 'txt-bad' : 'muted'} style={{ margin: '12px 0 0' }}>
+      <p role="status" className={result && !result.ok ? 'txt-bad' : 'muted'}>
         {pending === 'sim' ? '라파의 응답을 확인하고 있어요' : result ? result.text : '10분 뒤 저절로 꺼져요.'}
       </p>
     </Card>
