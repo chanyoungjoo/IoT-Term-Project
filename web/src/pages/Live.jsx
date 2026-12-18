@@ -4,7 +4,7 @@ import { THRESHOLDS } from '../../../shared/rules.js'
 import LiveDeviceCards from '../LiveDeviceCards.jsx'
 import LiveFrame from '../LiveFrame.jsx'
 import { apiPmText, kstTime, weatherText } from '../../../shared/live.js'
-import { PendingChart, PendingLog } from '../LivePending.jsx'
+import { ControlLog, TrendChart } from '../LiveHistory.jsx'
 import { COLORS } from '../format.js'
 import { Card, Meter, Stat, StatusBadge } from '../ui.jsx'
 
@@ -53,13 +53,9 @@ function LiveBody({ v }) {
 
       <div className="dash-grid">
         <div className="col">
-          <PendingChart title="오늘 실내·실외 PM2.5" extra={
-            <span className="legend">
-              <span><i className="lg-line" />실내</span>
-              <span><i className="lg-line" style={{ borderColor: COLORS.warn }} />실외</span>
-            </span>
-          } />
-          <PendingLog />
+          <TrendChart title="오늘 실내·실외 PM2.5" unit="㎍/㎥" limit={THRESHOLDS.indoorPm25Bad}
+            lines={[{ key: 'outPm25', name: '실외', color: COLORS.warn }, { key: 'pm25', name: '실내', color: COLORS.primary }]} />
+          <ControlLog />
         </div>
         <div className="col">
           <LiveDeviceCards purifier={purifier} win={win} windowRec={v.windowRec} />

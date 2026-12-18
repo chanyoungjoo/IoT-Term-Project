@@ -1,8 +1,8 @@
 // 데이터 접근은 이 파일만 거친다. 더미/라이브 모드 전환도 여기서만 한다 (CLAUDE.md "데이터 모드").
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import * as d from '../../shared/dummyData';
 import { createControlStore } from '../../shared/control';
-import { createLiveStore, createModeStore, liveFreshness, liveView } from '../../shared/live';
+import { createLiveStore, createModeStore, HISTORY_POLL_MS, HISTORY_URL, liveFreshness, liveView, TREND_URL } from '../../shared/live';
 import { judgeRoom, decide, pickOutdoorPm, outdoorStatus, recommendWindow } from '../../shared/rules';
 
 export const { school, currentTeacher, outdoor, SPEEDS, appHomeStates, controlLog } = d;
@@ -69,3 +69,28 @@ export function useLive() {
   if (!live) return null;
   return { ...liveFreshness(state), error: state.error, view: state.data ? liveView(state.data) : null };
 }
+
+// 라이브 모드의 기록 (서버 SQLite의 제어 이력·알림, io7 InfluxDB의 센서 추이). 화면에 있는 동안만 15초마다 받는다.
+// { data, error } — data는 아직 못 받았으면 null. 실패해도 마지막 값은 유지한다 (더미로 채우지 않음)
+function usePoll(url) {
+  const [state, setState] = useState({ data: null, error: null });
+  useEffect(() => {
+    let stop = false;
+    const tick = async () => {
+      try {
+        const res = await fetch(url, { headers: { accept: 'application/json' } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (!stop) setState({ data, error: null });
+      } catch (err) {
+        if (!stop) setState((s) => ({ ...s, error: err.message }));
+      }
+    };
+    tick();
+    const id = setInterval(tick, HISTORY_POLL_MS);
+    return () => { stop = true; clearInterval(id); };
+  }, [url]);
+  return state;
+}
+export const useHistory = () => usePoll(`${API_BASE}${HISTORY_URL}?days=1`);
+export const useTrend = () => usePoll(`${API_BASE}${TREND_URL}`);

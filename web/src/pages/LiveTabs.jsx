@@ -1,14 +1,15 @@
 // 라이브 모드의 나머지 메뉴: 시연 모드와 같은 메뉴를 보여 주되, 실제로 받은 값만 쓴다.
 // 기록·알림처럼 저장하는 곳(DB)이 아직 없는 화면은 더미로 채우지 않고 안내만 보여 준다.
 import { BellOff } from 'lucide-react'
+import { alertText, kstAt } from '../../../shared/live.js'
 import { Link } from 'react-router-dom'
 import { THRESHOLDS } from '@shared/rules.js'
 import { apiPmText, purifierText, windowText } from '../../../shared/live.js'
-import { control, RULES, useControl } from '../api.js'
-import { fmt } from '../format.js'
+import { control, RULES, useControl, useHistory } from '../api.js'
+import { COLORS, fmt } from '../format.js'
 import LiveDeviceCards from '../LiveDeviceCards.jsx'
 import LiveFrame from '../LiveFrame.jsx'
-import { PendingChart, PendingLog } from '../LivePending.jsx'
+import { ControlLog, TrendChart } from '../LiveHistory.jsx'
 import { Card, Stat, StatusBadge } from '../ui.jsx'
 import { AccountSection } from './Settings.jsx'
 
@@ -43,9 +44,9 @@ export function LiveMonitoring() {
               </div>
             </Card>
             <div className="live-stack">
-              <PendingChart title="최근 24시간 추이" />
+              <TrendChart title="최근 24시간 CO₂" unit="ppm" limit={THRESHOLDS.co2High} lines={[{ key: 'co2', name: '실내 CO₂', color: COLORS.primary }]} />
               <div className="detail-grid">
-                <PendingLog title="장치 제어 이력" />
+                <ControlLog title="장치 제어 이력" />
                 <Card title="지금 적용된 제어 규칙">
                   {rule ? (
                     <ul className="rule-list">
@@ -76,7 +77,7 @@ export function LiveDevices() {
           <div className="dash-grid">
             <div className="col">
               <div className="device-pair"><LiveDeviceCards purifier={purifier} win={win} windowRec={windowRec} /></div>
-              <PendingLog />
+              <ControlLog />
             </div>
             <div className="col">
               <Card title="자동 제어 규칙">
@@ -122,22 +123,50 @@ function VirtualSensor({ on }) {
   )
 }
 
+// 서버가 저장한 실내 기준 초과 기록 (최근 7일). 기준 근처에서 반복해 쌓이지 않게, 충분히 내려간 뒤 다시 넘을 때만 새로 남는다
+const dayText = (ms) => new Date(ms).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric' })
+
 export function LiveAlerts() {
+  const { data, error } = useHistory(7)
+  const events = data?.events ?? []
+  const alerts = events.filter((e) => e.kind === 'alert')
+  const today = dayText(Date.now())
+  const todayAlerts = alerts.filter((e) => dayText(e.at) === today)
+  const count = (level) => (data ? todayAlerts.filter((e) => e.level === level).length : '-')
+  const autoOn = data ? events.filter((e) => e.kind === 'control' && e.by === 'auto' && e.action === 'on' && dayText(e.at) === today).length : '-'
   return (
     <>
-      <div className="page-head"><div><h1 className="page-title">알림 이력</h1></div></div>
+      <div className="page-head"><div><h1 className="page-title">알림 이력</h1><p className="page-sub">최근 7일 · 실내 기준을 넘은 순간</p></div></div>
       <div className="stats-row stats-4">
-        <Stat label="오늘 경고" value="-" sub={`PM2.5 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 이상`} />
-        <Stat label="오늘 주의" value="-" sub={`CO₂ ${fmt(THRESHOLDS.co2High)}ppm 이상`} />
-        <Stat label="자동 처리" value="-" />
-        <Stat label="미확인" value="-" />
+        <Stat label="오늘 경고" value={count('bad')} tone={count('bad') ? 'bad' : undefined} sub={`PM2.5 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 이상`} />
+        <Stat label="오늘 주의" value={count('warn')} tone={count('warn') ? 'warn' : undefined} sub={`CO₂ ${fmt(THRESHOLDS.co2High)}ppm 이상`} />
+        <Stat label="오늘 자동 가동" value={autoOn} sub="공기청정기가 자동으로 켜진 횟수" />
+        <Stat label="7일 알림" value={data ? alerts.length : '-'} sub={alerts[0] ? `마지막 ${dayText(alerts[0].at)} ${kstAt(alerts[0].at)}` : '아직 없어요'} />
       </div>
       <Card title="기록">
-        <div className="live-empty" role="status">
-          <BellOff size={40} aria-hidden color="var(--text-sub)" />
-          <h2>저장된 알림이 없어요</h2>
-          <p>실제 센서의 알림 기록은 저장 기능을 연결하면 여기에 쌓여요.</p>
-        </div>
+        {alerts.length ? (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>날짜</th><th>시각</th><th>구분</th><th>내용</th></tr></thead>
+              <tbody>
+                {alerts.map((e) => (
+                  <tr key={e.id}>
+                    <td>{dayText(e.at)}</td>
+                    <td className="num">{kstAt(e.at)}</td>
+                    <td><span className={`tag lv-${e.level}`}>{e.level === 'bad' ? '경고' : '주의'}</span></td>
+                    <td>{alertText(e)}{e.sim ? <span className="muted"> (가상 센서)</span> : null}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="live-empty" role="status">
+            <BellOff size={40} aria-hidden color="var(--text-sub)" />
+            <h2>{!data && error ? '알림 기록을 불러오지 못했어요' : '저장된 알림이 없어요'}</h2>
+            <p>{!data && error ? '서버에 다시 연결되면 보여요.' : '실내 PM2.5나 CO₂가 기준을 넘으면 여기에 쌓여요.'}</p>
+          </div>
+        )}
       </Card>
     </>
   )

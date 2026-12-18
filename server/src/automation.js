@@ -15,7 +15,8 @@ const COLUMNS = `id, device, action, at, quote, status, reason,
   created_at AS createdAt, ran_at AS ranAt, pm_at_run AS pmAtRun`;
 
 // device(id) → { online, value: true|false|null(모름), at(마지막 보고 시각) }, pm() → 실내 PM2.5 | null
-export function createAutomation({ path, device, pm, publish, now = Date.now }) {
+// sent(device, action): 명령을 보낸 직후 부른다 (제어 이력에 '예약'으로 남기기, history.js)
+export function createAutomation({ path, device, pm, publish, sent = () => {}, now = Date.now }) {
   const db = new DatabaseSync(path);
   db.exec(`CREATE TABLE IF NOT EXISTS schedules (
     id INTEGER PRIMARY KEY, device TEXT NOT NULL, action TEXT NOT NULL, at INTEGER NOT NULL, quote TEXT NOT NULL,
@@ -41,6 +42,7 @@ export function createAutomation({ path, device, pm, publish, now = Date.now }) 
     db.prepare('UPDATE schedules SET ran_at = ?, pm_at_run = ? WHERE id = ?').run(now(), value, s.id);
     try {
       await sendCommand(publish, s.device, s.action);
+      sent(s.device, s.action);
       console.log(`[automation] 예약 ${s.id}: ${s.device} ${s.action}`);
     } catch (err) {
       console.error(`[automation] 예약 ${s.id} 전송 실패:`, err.message);

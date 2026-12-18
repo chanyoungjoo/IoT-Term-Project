@@ -1,7 +1,7 @@
 // 실행: node src/live.test.js — 라이브 모드 약속(응답 형태, 더미와 같은 형태, 더미로 채우지 않기) 확인
 import assert from 'node:assert/strict'
 import * as d from '../../shared/dummyData.js'
-import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore, rainText, weatherText, apiPmText, kstTime } from '../../shared/live.js'
+import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore, rainText, weatherText, apiPmText, kstTime, controlText, alertText, kstAt } from '../../shared/live.js'
 import { getSnapshot } from './api.js'
 
 // 1) 더미로 만든 견본이 라이브 응답 형태를 통과한다 = 더미와 라이브의 형태가 같다
@@ -116,5 +116,13 @@ assert.match(dusty({ ...sample.purifier, online: true, power: true }).title, /�
 assert.match(dusty({ ...sample.purifier, online: true, power: false }).message, /꺼져 있어요/)
 assert.match(dusty({ ...sample.purifier, online: false, power: true }).message, /연결되지 않아/)
 assert.match(dusty(null).message, /연결되지 않아/)
+
+// 8) 기록 한 줄: 서버 값(영문 코드)을 화면 문구로, 모르는 코드는 그대로
+assert.deepEqual(controlText({ device: 'purifier', action: 'on', by: 'auto' }), { device: '공기청정기', action: '켜짐', by: '자동' })
+assert.deepEqual(controlText({ device: 'window', action: 'close', by: 'schedule' }), { device: '창문', action: '닫힘', by: '예약' })
+assert.deepEqual(controlText({ device: 'x', action: 'y', by: 'z' }), { device: 'x', action: 'y', by: 'z' })
+assert.equal(alertText({ metric: 'pm25', value: 38 }), 'PM2.5 38㎍/㎥ (기준 35)')
+assert.equal(alertText({ metric: 'co2', value: 1012 }), 'CO₂ 1,012ppm (기준 1,000)')
+assert.equal(kstAt(Date.parse('2026-12-18T00:05:00Z')), '오전 9:05')
 
 console.log('live ok')

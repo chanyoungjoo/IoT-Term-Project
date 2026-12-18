@@ -39,7 +39,8 @@ export async function publishCommand(topic, payload) {
   await client.publishAsync(topic, payload);
 }
 
-export function startMqtt(env = process.env) {
+// onStatus(장치 ID, d): 받아들인 status 이벤트마다 부른다 (제어 이력·알림 기록, history.js)
+export function startMqtt(env = process.env, onStatus = () => {}) {
   const { MQTT_URL, MQTT_USER, MQTT_PASS } = env;
   if (!MQTT_URL) {
     console.log('[mqtt] MQTT_URL이 없어 장치 값 없이 실행해요');
@@ -59,7 +60,11 @@ export function startMqtt(env = process.env) {
       if (denied.length) console.error('[mqtt] 구독 거부 (계정 권한 확인):', denied.join(', '));
     });
   });
-  client.on('message', (topic, payload) => record(topic, payload));
+  client.on('message', (topic, payload) => {
+    if (!record(topic, payload)) return;
+    const dev = topic.split('/')[1];
+    try { onStatus(dev, getLast(dev).d); } catch (err) { console.error('[history] 기록 실패:', err.message); }
+  });
   client.on('error', (err) => console.error('[mqtt] 오류:', err.message));
   client.on('offline', () => console.warn('[mqtt] 브로커 연결 끊김, 다시 접속 시도 중'));
   return client;

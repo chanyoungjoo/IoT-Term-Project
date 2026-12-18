@@ -73,6 +73,39 @@ sequenceDiagram
 
 서버가 1초마다 확인해서 실행해요. 장치가 끊겼거나, 끄는 예약인데 PM2.5가 35 이상이거나 알 수 없으면 실행하지 않고 이유를 남겨요.
 
+### `GET /api/history` (제어 이력·알림)
+
+`?days=7`이면 최근 7일, 없으면 최근 하루. 새것부터 최대 500개예요. 7일이 지난 기록은 지워요.
+
+```json
+{ "events": [
+  { "id": 9, "at": 1797554583000, "kind": "control", "device": "purifier", "action": "on", "by": "auto", "metric": null, "value": null, "level": null, "sim": 1 },
+  { "id": 8, "at": 1797554583000, "kind": "alert", "device": null, "action": null, "by": null, "metric": "pm25", "value": 38, "level": "bad", "sim": 1 }
+] }
+```
+
+| 항목 | 값 |
+|---|---|
+| `kind` | `control`(장치가 실제로 움직임) · `alert`(실내 기준 초과) |
+| `by` | `user` 웹·앱 버튼 · `schedule` AirChat 예약 · `auto` 서버 명령 없이 바뀐 공기청정기(라파 Rule 엔진) · `device` 서버 명령 없이 바뀐 창문(현장) |
+| `metric`·`level` | `pm25`·`bad`(35 이상) 또는 `co2`·`warn`(1,000 이상). 30·900 아래로 내려가야 다시 기록해요 |
+| `sim` | 1이면 가상 센서가 켜져 있던 동안의 기록 |
+
+센서 추이(숫자)는 io7이 InfluxDB에 저장하므로 여기에 없어요.
+
+### `GET /api/trend` (센서 추이)
+
+최근 24시간의 실내 PM2.5·CO₂와 실외 PM2.5를 **10분 평균**으로 돌려줘요. io7이 InfluxDB(`bucket01`, `alldevices`)에 저장한 값을 **읽기 전용 토큰**으로 읽기만 하고, 30초 동안은 다시 묻지 않아요.
+
+```json
+{ "stepMinutes": 10, "points": [ { "t": 1797555000000, "pm25": 16, "co2": 842, "outPm25": 28, "sim": false } ] }
+```
+
+- 값이 없는 구간은 점이 없고, 한쪽 장치만 있으면 나머지는 `null`이에요.
+- `sim: true`는 가상 센서 값이 섞인 구간이에요. 가상 센서가 켜진 동안에도 io7은 진짜 값을 같이 저장해서, 그 구간의 평균은 둘이 섞일 수 있어요.
+- `INFLUX_TOKEN`이 없으면 503, InfluxDB가 응답하지 않으면 502예요. io7 관리 화면 Settings에서 장치(`indoor`, `outdoorpm` 등)와 필드(`pm25`, `co2`, `sim` 등)를 기록하도록 켜 둬야 쌓여요.
+- 환경변수: `INFLUX_URL`(기본 `http://host.docker.internal:8086`), `INFLUX_TOKEN`(`bucket01` **읽기 전용** 토큰, 커밋 금지).
+
 ### `GET /api/health`
 ```json
 { "ok": true, "model": "claude-haiku-5-5", "keySet": true, "today": 12, "dailyLimit": 300 }
