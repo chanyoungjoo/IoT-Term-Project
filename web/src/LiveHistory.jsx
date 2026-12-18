@@ -66,7 +66,7 @@ export function TrendChart({ title, lines, limit, unit }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="muted chart-note">10분 평균 · 빨간 점선은 기준 {limit.toLocaleString('ko-KR')}{unit}{sims.length ? ' · 회색 구간은 가상 센서 값이 섞인 시간' : ''}</p>
+      <p className="muted chart-note">10분 평균 · 빨간 점선은 기준 {limit.toLocaleString('ko-KR')}{unit}{sims.length ? ' · 옅은 파란 구간은 가상 센서 값이 섞인 시간' : ''}</p>
     </Card>
   )
 }

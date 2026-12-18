@@ -99,6 +99,7 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
     await expect(page.locator('.stat', { hasText: '실내 PM2.5' })).toContainText('42')
     await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('1,234')
+    await expect(page.locator('.stats-row .stat-label')).toHaveText(['실내 PM2.5', '실내 CO₂', '실외 PM2.5', '온도', '습도'])
     await expect(page.getByText('방금 받았어요')).toBeVisible()
     await expect(page.getByRole('heading', { name: '실내 미세먼지가 높아요' })).toBeVisible() // PM2.5 42 ≥ 35 → 규칙 1
     await expect(page.getByText('공기청정기가 꺼져 있어요.')).toBeVisible() // 꺼져 있는데 '정화하고 있어요'라고 하지 않는다
@@ -123,7 +124,7 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(log.getByRole('row')).toHaveCount(3) // 머리글 + 제어 2개 (알림은 빠짐)
     await expect(log.getByRole('row').nth(1)).toContainText(/공기청정기 \(가상\)\s*켜짐\s*자동/)
     await expect(log.getByRole('row').nth(2)).toContainText(/창문\s*열림\s*버튼/)
-    await expect(page.getByRole('img', { name: /오늘 실내·실외 PM2.5, 최근 값 실외 22㎍\/㎥, 실내 38㎍\/㎥/ })).toBeVisible()
+    await expect(page.getByRole('img', { name: /오늘 실내·실외 PM2.5, 최근 값 실외 센서 22㎍\/㎥, 실내 38㎍\/㎥/ })).toBeVisible()
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '알림 이력' }).click()
     await expect(page.locator('.stat', { hasText: '오늘 경고' })).toContainText('1')
     await expect(page.getByRole('row', { name: /PM2.5 38㎍\/㎥ \(기준 35\)/ })).toContainText('가상 센서')
@@ -206,6 +207,7 @@ test.describe('관리자 웹 (라이브)', () => {
     await webLive(page)
     await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
     await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('센서 미연결')
+    await expect(page.locator('.stat', { hasText: '실외 PM2.5' })).toContainText('(실외 센서 미연결)') // 왜 센서 값이 아닌지
     await expect(page.getByText('실내 센서 연결을 기다리는 중이에요')).toBeVisible()
     await expect(page.getByText('측정 중단: 통신장애 · 종로구 (오후 3:00)')).toBeVisible() // UTC 06시 → 한국 시간
     await expect(page.getByText('기온 3.7°C · 습도 92% · 비 (오후 3:00)')).toBeVisible()
