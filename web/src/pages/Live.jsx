@@ -27,7 +27,7 @@ function LiveBody({ v }) {
   const pmBad = has('pm25') && sensor.pm25 >= THRESHOLDS.indoorPm25Bad
   const co2High = has('co2') && sensor.co2 >= THRESHOLDS.co2High
   const NO = '센서 미연결'
-  // 실외 온도는 기상청 값. 습도는 rules.js pickOutdoorPm이 판단에 쓰는 값과 같은 것을 보여 준다
+  // 실외 온도는 공공 API(기상청) 값. 습도는 rules.js pickOutdoorPm이 판단에 쓰는 값과 같은 것을 보여 준다
   const outTemp = outdoor.weather?.temperature
   const outHum = outdoor.sensor?.humidity ?? outdoor.weather?.humidity
   const humid = outHum >= THRESHOLDS.outdoorHumidityHigh
@@ -70,9 +70,9 @@ function LiveBody({ v }) {
             <Stat label="PM2.5" value={v.outPm ?? '-'} unit={v.outPm != null && '㎍/㎥'} tone={v.outState === 'bad' ? 'bad' : undefined}
               sub={<><Meter value={v.outPm ?? 0} max={THRESHOLDS.outdoorPm25Bad * 1.6} level={v.outState === 'bad' ? 'bad' : 'ok'} /><span>{outdoorSourceText(outdoor)}</span></>} />
             <Stat label="온도" value={outTemp ?? '-'} unit={outTemp != null && '°C'}
-              sub={<><Meter value={Math.max(0, outTemp ?? 0)} max={40} level="info" /><span>{outTemp == null ? '데이터 없음' : '기상청'}</span></>} />
+              sub={<><Meter value={Math.max(0, outTemp ?? 0)} max={40} level="info" /><span>{outTemp == null ? '데이터 없음' : '공공 API'}</span></>} />
             <Stat label="습도" value={outHum ?? '-'} unit={outHum != null && '%'} tone={humid ? 'warn' : undefined}
-              sub={<><Meter value={outHum ?? 0} max={100} level={humid ? 'warn' : 'info'} /><span>{outHum == null ? '데이터 없음' : outdoor.sensor?.humidity == null ? '기상청' : v.virtual ? '가상 센서' : '실외 센서'}</span></>} />
+              sub={<><Meter value={outHum ?? 0} max={100} level={humid ? 'warn' : 'info'} /><span>{outHum == null ? '데이터 없음' : outdoor.sensor?.humidity == null ? '공공 API' : v.virtual ? '가상 센서' : '실외 센서'}</span></>} />
           </div>
         </section>
       </div>

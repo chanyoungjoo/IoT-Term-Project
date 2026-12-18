@@ -135,11 +135,11 @@ assert.equal(out({ pm25: 12, humidity: 50, online: true }), '실외 센서')
 assert.equal(out(null), '공공 API (실외 센서 미연결)')
 assert.equal(out({ pm25: 12, humidity: 50, online: false }), '공공 API (실외 센서 연결 끊김)')
 assert.equal(out({ pm25: null, humidity: 50, online: true }), '공공 API (실외 센서 값 없음)')
-assert.equal(out({ pm25: 12, humidity: 85, online: true }), '공공 API (실외 습도 85%라 센서 대신)')
+assert.equal(out({ pm25: 12, humidity: 85, online: true }), '공공 API')
 assert.equal(outdoorSourceText({ sensor: null, api: null }), '받은 값 없음 (실외 센서 미연결)')
 // 실외 보드에는 습도가 없다 → 기상청 습도로 고습 판단
 const rainy = (h) => outdoorSourceText({ sensor: { pm25: 60, humidity: null, online: true }, api, weather: { humidity: h } })
-assert.equal(rainy(92), '공공 API (기상청 습도 92%라 센서 대신)')
+assert.equal(rainy(92), '공공 API')
 assert.equal(rainy(60), '실외 센서')
 assert.equal(outdoorSourceText({ sensor: { pm25: 60, humidity: null, online: true }, api, weather: null }), '실외 센서') // 습도를 모르면 센서 그대로
 
