@@ -128,6 +128,26 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(log.getByRole('row').nth(1)).toContainText(/공기청정기 \(가상\)\s*켜짐\s*자동/)
     await expect(log.getByRole('row').nth(2)).toContainText(/창문\s*열림\s*버튼/)
     await expect(page.getByRole('img', { name: /오늘 실내·실외 PM2.5, 최근 값 실외 센서 22㎍\/㎥, 실내 38㎍\/㎥/ })).toBeVisible()
+    // 그래프에 마우스를 올리면 그 시각의 값이 보이고, 1초마다 새 값을 받아도 사라지지 않는다
+    const hover = async (name, fromRight) => {
+      const svg = page.getByRole('img', { name }).locator('svg.recharts-surface').first()
+      const box = await svg.boundingBox()
+      await svg.hover({ position: { x: box.width - fromRight, y: box.height / 2 } })
+    }
+    const tip = page.locator('.chart-tip')
+    await hover(/오늘 실내·실외 PM2.5/, 18) // 10분 전 값
+    await expect(tip).toContainText(/가상 센서.*실외 센서22㎍\/㎥.*실내38㎍\/㎥/)
+    await page.waitForTimeout(2500)
+    await expect(tip).toBeVisible()
+    await hover(/오늘 실내·실외 PM2.5/, 27) // 35분 전: 두 기록 사이
+    await expect(tip).toContainText('기록이 없는 시간이에요')
+    // 두 기록 사이(50분)는 비어 있으므로 선으로 잇지 않고, 혼자 있는 값은 점으로 남는다
+    const chart = page.getByRole('img', { name: /오늘 실내·실외 PM2.5/ })
+    await expect(chart.locator('.recharts-line-dots circle')).toHaveCount(4) // 선 2개 × 기록 2개
+    await expect(chart.locator('path.recharts-line-curve[d*="L"]')).toHaveCount(0)
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '교실별 모니터링' }).click()
+    await hover(/최근 24시간 CO₂/, 18)
+    await expect(tip).toContainText('실내 CO₂1,100ppm')
     await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '알림 이력' }).click()
     await expect(page.locator('.stat', { hasText: '오늘 경고' })).toContainText('1')
     await expect(page.getByRole('row', { name: /PM2.5 38㎍\/㎥ \(기준 35\)/ })).toContainText('가상 센서')
@@ -372,7 +392,14 @@ test.describe('사용자 앱 (라이브)', () => {
     await appLogin(page)
     await page.getByRole('tab', { name: '기록' }).click()
     const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
-    await expect(v('최근 24시간 공기 기록')).toBeVisible()
+    await expect(v('공기 기록')).toBeVisible()
+    // 그래프 기간: 최근 값이 있으면 3시간이 기본. 바꿔도 알림은 별도 줄에 있고 선을 가리지 않는다
+    const range = (h) => page.getByRole('radio', { name: `최근 ${h}시간` })
+    await expect(range(3)).toBeChecked()
+    await expect(v('환기 알림 2번')).toBeVisible()
+    await range(24).click()
+    await expect(range(24)).toBeChecked()
+    await expect(v('지금')).toBeVisible()
     await expect(page.getByLabel(/실내 PM2.5 추세. 지금 24/).filter({ visible: true })).toBeVisible()
     await expect(page.getByRole('button', { name: /실내 미세먼지를 공기청정기로 해결. 실내 PM2.5 최고 38 ㎍\/㎥ · 1[56]분/ })).toBeVisible()
     await expect(page.getByRole('button', { name: /기준 아래로 내려감. CO₂ 최고 1,010 ppm$/ })).toBeVisible()

@@ -1,13 +1,14 @@
 // 기록 탭 (오늘의 공기 기록)
 // - 실내 CO₂ / 실내 PM2.5 / 실외 PM2.5 하루 추세 (기준선 점선, 기준 넘은 구간은 선 색이 바뀜)
-// - CO₂ 그래프에는 창문 열림(청록), 실내 PM2.5 그래프에는 공기청정기 가동(보라) 기간을 칠하고 위에 지속 시간 표시
+// - 그래프에는 값과 기준선만 둔다. 창문 열림·공기청정기 가동 기간과 환기 알림은 그래프 아래 별도 줄에 그려서, 기록이 많아도 선을 가리지 않는다
+// - 기록이 없는 시간은 선을 잇지 않고 비워 둔다
 // - 그래프 3개는 카드 하나에서 좌우로 넘겨 봄. 카드 위 이름 탭으로 지금 장을 표시하고 눌러서도 이동
 // - 아래 '환기·공기청정 기록': 사건마다 한 줄 요약(제목·시각·결과), 누르면 단계가 펼쳐짐
 // (파일 이름은 기존 라우트(/forecast)를 유지하려고 그대로 둔다)
 import { useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { ClipPath, Defs, G, Circle, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { ClipPath, Defs, G, Circle, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { Bell, ChartColumn, Check, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { PurifierIcon } from '../PurifierIcon';
 import { WindowIcon } from '../WindowCard';
@@ -21,7 +22,7 @@ import { T, Card, Header } from '../ui';
 import { FadeIn, PressScale } from '../motion';
 import { CountText } from '../textMotion';
 import {
-  buildEpisodes, buildPeriods, duration, getTrend, hm, liveDay, minutesOver, CO2_LIMIT, PM_IN_LIMIT, PM_LIMIT,
+  buildEpisodes, buildPeriods, duration, getTrend, hm, liveDay, minutesOver, zoom, CO2_LIMIT, PM_IN_LIMIT, PM_LIMIT,
 } from '../history';
 
 // 동작 종류별 색과 아이콘
@@ -33,10 +34,7 @@ const KIND = {
   purOff: { fg: C.textSub, bg: '#eef1f7', Icon: ({ size, color }) => <PurifierIcon size={size} color={color} strokeWidth={2.2} /> },
   dust: { fg: C.badText, bg: C.badBg, Icon: ({ size, color }) => <MaskIcon size={size} color={color} strokeWidth={2.2} /> },
 };
-const PERIOD = { window: { fg: C.window, label: '창문 열림' }, purifier: { fg: C.purifier, label: '공기청정기 가동' } };
-
-// lucide Bell 모양을 그래프 안에 직접 그리기 위한 경로
-const BELL = ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'];
+const PERIOD = { window: { fg: C.window, label: '창문 열림', lane: '창문' }, purifier: { fg: C.purifier, label: '공기청정기 가동', lane: '청정기' } };
 
 export default function Trend() {
   return useDataMode() === 'live' ? <LiveTrend /> : <DemoTrend />;
@@ -52,7 +50,7 @@ function LiveTrend() {
   const trend = useTrend();
   const history = useHistory();
   const day = liveDay(trend.data, history.data);
-  if (day.co2.length || day.pmIn.length || day.pm.length || day.events.length) return <TrendView day={day} title="최근 24시간 공기 기록" />;
+  if (day.co2.length || day.pmIn.length || day.pm.length || day.events.length) return <TrendView day={day} title="공기 기록" />;
   const loading = !trend.data && !history.data && !trend.error && !history.error;
   const failed = !trend.data && !history.data && (trend.error || history.error);
   return <LivePending title="기록" icon={ChartColumn}
@@ -63,9 +61,15 @@ function LiveTrend() {
 function TrendView({ day, title }) {
   const scrollRef = useScrollTop(); // 탭에 들어올 때 항상 맨 위부터
   const insets = useSafeAreaInsets();
-  const periods = buildPeriods(day.events, day.end);
+  // 라이브는 최근 3시간을 크게 보는 것이 기본. 그 안에 값이 없으면 24시간
+  const [picked, setHours] = useState(null);
+  const recent = [day.co2, day.pmIn, day.pm].some((l) => l.length > 0 && l.at(-1).m >= day.end - 180);
+  const hours = picked ?? (recent ? 3 : 24);
+  const view = day.live ? zoom(day, hours) : { start: day.start, points: (l) => l, periods: (l) => l };
+  const co2 = view.points(day.co2), pmIn = view.points(day.pmIn), pm = view.points(day.pm);
+  const periods = view.periods(buildPeriods(day.events, day.end));
   const episodes = buildEpisodes(day.events, { co2At: day.co2At, pmInAt: day.pmInAt }).reverse(); // 최근 사건이 위로
-  const alerts = day.events.filter((e) => e.kind === 'alert');
+  const alerts = day.events.filter((e) => e.kind === 'alert' && e.m >= view.start);
   // 라이브에서는 값이 없는 항목이 있을 수 있다 (그 그래프 장은 뺀다)
   const co2Now = day.co2.at(-1)?.v;
   const pmInNow = day.pmIn.at(-1)?.v;
@@ -78,6 +82,15 @@ function TrendView({ day, title }) {
     <ScrollView ref={scrollRef} bounces={false} overScrollMode="never" style={{ backgroundColor: C.bg }} contentContainerStyle={[s.page, { paddingTop: insets.top }]}>
       <Header />
       <T w={800} size={26} accessibilityRole="header" style={{ marginTop: 8 }}>{title}</T>
+      {day.live && (
+        <View style={s.range} accessibilityRole="radiogroup" accessibilityLabel="그래프 기간">
+          {[3, 24].map((h) => (
+            <Pressable key={h} onPress={() => setHours(h)} style={[s.rangeBtn, h === hours && s.rangeOn]} accessibilityRole="radio" accessibilityState={{ checked: h === hours }} aria-checked={h === hours}>
+              <T w={700} size={13.5} color={h === hours ? C.primaryDeep : C.textSub}>최근 {h}시간</T>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       {/* 그래프 3장: 좌우로 넘겨 보기 */}
       {/* 추이 값이 하나도 없으면(예: 서버를 막 켰거나 추이 조회 실패) 그래프 카드는 빼고 기록만 보여 준다 */}
@@ -88,32 +101,32 @@ function TrendView({ day, title }) {
             head: <NowRow value={co2Now.toLocaleString()} unit="ppm" chip={co2Now >= CO2_LIMIT ? '기준 초과' : null} />,
             chart: (
               <TrendChart
-                id="co2" data={day.co2} start={day.start} end={day.end} ticks={day.ticks} min={400} max={1400} limit={CO2_LIMIT}
-                color={C.primary} over={C.warn} height={160} periods={windows} alerts={alerts}
+                id="co2" data={co2} start={view.start} end={day.end} ticks={view.ticks} min={400} max={niceMax(co2, 1400, 200)} limit={CO2_LIMIT}
+                color={C.primary} over={C.warn} height={180} periods={windows} alerts={alerts}
                 label={`실내 CO₂ 추세. 지금 ${co2Now}ppm, 오늘 기준 ${CO2_LIMIT} 초과 ${duration(over)}`}
               />
             ),
-            legend: <><Swatch kind="window" /><View style={s.legendItem}><Bell size={12} color={C.warn} strokeWidth={2.4} /><T size={12} color={C.textSub}>환기 알림</T></View></>,
+            legend: <><Swatch kind="window" periods={windows} /><View style={s.legendItem}><View style={s.alertDot} /><T size={12} color={C.textSub}>환기 알림 {alerts.length}번</T></View></>,
           },
           day.pmIn.length > 0 && {
             key: 'pmIn', name: '실내 PM2.5',
             head: <NowRow value={pmInNow} unit="㎍/㎥" chip={pmInNow >= PM_IN_LIMIT ? '기준 초과' : null} />,
             chart: (
               <TrendChart
-                id="pmIn" data={day.pmIn} start={day.start} end={day.end} ticks={day.ticks} min={0} max={60} limit={PM_IN_LIMIT}
-                color={C.navy} over={C.bad} height={160} periods={purifiers}
+                id="pmIn" data={pmIn} start={view.start} end={day.end} ticks={view.ticks} min={0} max={niceMax(pmIn, 60, 20)} limit={PM_IN_LIMIT}
+                color={C.navy} over={C.bad} height={180} periods={purifiers}
                 label={`실내 PM2.5 추세. 지금 ${pmInNow}, 기준 ${PM_IN_LIMIT}`}
               />
             ),
-            legend: <Swatch kind="purifier" />,
+            legend: <Swatch kind="purifier" periods={purifiers} />,
           },
           day.pm.length > 0 && {
             key: 'pm', name: '실외 PM2.5',
             head: <NowRow value={pmNow} unit="㎍/㎥" chip={pmNow >= PM_LIMIT ? '나쁨' : null} />,
             chart: (
               <TrendChart
-                id="pm" data={day.pm} start={day.start} end={day.end} ticks={day.ticks} min={0} max={60} limit={PM_LIMIT}
-                color="#8a94ad" over={C.bad} height={160}
+                id="pm" data={pm} start={view.start} end={day.end} ticks={view.ticks} min={0} max={niceMax(pm, 60, 20)} limit={PM_LIMIT}
+                color="#8a94ad" over={C.bad} height={180}
                 label={`실외 PM2.5 추세. 지금 ${pmNow}, 나쁨 기준 ${PM_LIMIT}`}
               />
             ),
@@ -138,13 +151,17 @@ function TrendView({ day, title }) {
   );
 }
 
-// 범례 한 칸: 기간 색 네모 + 이름
-function Swatch({ kind }) {
+// 눈금 최댓값: 값이 기본 눈금을 넘으면 잘리지 않게 step 단위로 늘린다
+const niceMax = (list, base, step) => Math.max(base, Math.ceil(Math.max(...list.map((p) => p.v)) / step) * step);
+
+// 범례 한 칸: 기간 색 네모 + 이름 + 횟수·합계 시간
+function Swatch({ kind, periods }) {
   const p = PERIOD[kind];
+  const total = periods.reduce((sum, v) => sum + v.b - v.a, 0);
   return (
     <View style={s.legendItem}>
-      <View style={[s.swatch, { borderColor: p.fg, backgroundColor: p.fg + '22' }]} />
-      <T size={12} color={C.textSub}>{p.label}</T>
+      <View style={[s.swatch, { backgroundColor: p.fg }]} />
+      <T size={12} color={C.textSub}>{p.label} {periods.length}번{total > 0 && ` · ${duration(total)}`}</T>
     </View>
   );
 }
@@ -245,86 +262,106 @@ function ChartPager({ pages }) {
   );
 }
 
-// axis=false면 아래 시간 축을 숨김 (한 카드에 쌓을 때 맨 아래 그래프만 축 표시)
-function TrendChart({ id, data, start, end, ticks: tickList, min, max, limit, color, over, height, axis = true, periods = [], alerts = [], label }) {
+const GAP_MIN = 25; // 값(10분 간격)이 이보다 오래 비면 기록이 없는 것으로 보고 선을 끊는다
+const LANE = 20; // 그래프 아래 줄 하나의 높이
+
+// 이어진 값끼리 묶기: 기록이 없는 시간을 선으로 잇지 않는다
+function segments(data) {
+  const out = [];
+  for (const p of data) {
+    const seg = out.at(-1);
+    if (seg && p.m - seg.at(-1).m <= GAP_MIN) seg.push(p);
+    else out.push([p]);
+  }
+  return out;
+}
+
+// 가까운 알림은 한 점으로 묶고 개수를 적는다. 묶은 점끼리도 겹치지 않게 gap(px) 이상 띄운다
+function clusterAlerts(alerts, x, gap = 18) {
+  const out = [];
+  for (const a of alerts) {
+    const last = out.at(-1);
+    if (last && x(a.m) - last.cx < gap) last.n += 1;
+    else out.push({ id: a.id, cx: x(a.m), n: 1 });
+  }
+  return out;
+}
+
+// height는 그래프만의 높이. 기간·알림 줄은 그 아래에 더해진다
+function TrendChart({ id, data, start, end, ticks: tickList, min, max, limit, color, over, height, periods = [], alerts = [], label }) {
   const [W, setW] = useState(0);
-  const hasPeriods = periods.length > 0;
-  const P = { l: 34, r: 6, t: hasPeriods ? 22 : 10, b: axis ? 20 : 4 };
+  const lanes = [periods.length > 0 && 'periods', alerts.length > 0 && 'alerts'].filter(Boolean);
+  const P = { l: 40, r: 8, t: 10, b: 20 };
+  const bottom = height - P.b; // 그래프 바닥
+  const H = height + lanes.length * LANE + (lanes.length ? 6 : 0);
   const iw = Math.max(1, W - P.l - P.r);
-  const ih = height - P.t - P.b;
   const x = (m) => P.l + (iw * (m - start)) / (end - start);
-  const y = (v) => P.t + ih * (1 - (Math.min(max, Math.max(min, v)) - min) / (max - min));
-  const valueAt = (m) => { // 이벤트 시각의 값 (10분 간격 사이는 직선 보간)
-    const i = data.findIndex((p) => p.m >= m);
-    if (i <= 0) return data[Math.max(0, i)].v;
-    const a = data[i - 1], b = data[i];
-    return a.v + ((b.v - a.v) * (m - a.m)) / (b.m - a.m);
-  };
-  const line = data.map((p, i) => `${i ? 'L' : 'M'}${x(p.m).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
-  const area = `${line} L${x(end)} ${y(min)} L${x(start)} ${y(min)} Z`;
+  const y = (v) => P.t + (bottom - P.t) * (1 - (Math.min(max, Math.max(min, v)) - min) / (max - min));
+  const laneY = (k) => bottom + 6 + (lanes.indexOf(k) + 0.5) * LANE; // 줄의 가운데
+  const segs = segments(data);
+  const path = (seg) => seg.map((p, i) => `${i ? 'L' : 'M'}${x(p.m).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
+  const line = segs.map(path).join(' ');
+  const area = segs.map((g) => `${path(g)} L${x(g.at(-1).m)} ${bottom} L${x(g[0].m)} ${bottom} Z`).join(' ');
   const last = data[data.length - 1];
   const ticks = tickList ?? [start, 660, 780, end].filter((m) => m >= start && m <= end);
 
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height, marginTop: 6 }} accessible accessibilityLabel={label}>
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H, marginTop: 6 }} accessible accessibilityLabel={label}>
       {W > 0 && (
-        <Svg width={W} height={height}>
+        <Svg width={W} height={H}>
           <Defs>
             {/* 기준선 위쪽만 보이게 잘라서 초과 구간을 다른 색으로 덧그림 */}
             <ClipPath id={`over-${id}`}><Rect x={0} y={0} width={W} height={y(limit)} /></ClipPath>
-            <LinearGradient id={`fill-${id}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={color} stopOpacity={hasPeriods ? 0.08 : 0.16} />
-              <Stop offset="1" stopColor={color} stopOpacity={0} />
-            </LinearGradient>
           </Defs>
 
-          {/* 동작 기간 음영 + 위에 지속 시간 */}
-          {periods.map((p) => (
-            <G key={`${p.kind}-${p.a}`}>
-              <Rect x={x(p.a)} y={P.t} width={Math.max(2, x(p.b) - x(p.a))} height={y(min) - P.t} fill={PERIOD[p.kind].fg} opacity={0.13} />
-              <SvgText x={(x(p.a) + x(p.b)) / 2} y={P.t - 6} fontSize={10.5} fill={PERIOD[p.kind].fg} textAnchor="middle" fontFamily={FONT[700]}>
-                {duration(p.b - p.a)}
+          {/* 가로 눈금: 바닥 · 기준 · 최대 */}
+          {[min, limit, max].map((v) => (
+            <G key={v}>
+              <Line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke={v === limit ? over : C.border} strokeDasharray={v === limit ? '4 4' : undefined} />
+              <SvgText x={P.l - 6} y={y(v) + 4} fontSize={11} fill={v === limit ? over : C.textSub} textAnchor="end" fontFamily={FONT[v === limit ? 700 : 500]}>
+                {v.toLocaleString()}
               </SvgText>
             </G>
           ))}
 
-          {/* 축 눈금 값 */}
-          {[min, limit, max].map((v) => (
-            <SvgText key={v} x={P.l - 6} y={y(v) + 3.5} fontSize={10} fill="#9aa3b8" textAnchor="end" fontFamily={FONT[500]}>
-              {v.toLocaleString()}
-            </SvgText>
-          ))}
-          <Line x1={P.l} x2={W - P.r} y1={y(min)} y2={y(min)} stroke={C.border} />
-
           {/* 값 선: 기본색 → 기준 초과 부분만 경고색으로 덧그림 */}
-          <Path d={area} fill={`url(#fill-${id})`} />
-          <Path d={line} fill="none" stroke={color} strokeWidth={2.2} strokeLinejoin="round" />
-          <Path d={line} fill="none" stroke={over} strokeWidth={2.2} strokeLinejoin="round" clipPath={`url(#over-${id})`} />
+          <Path d={area} fill={color} opacity={0.08} />
+          <Path d={line} fill="none" stroke={color} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" />
+          <Path d={line} fill="none" stroke={over} strokeWidth={2.6} strokeLinejoin="round" strokeLinecap="round" clipPath={`url(#over-${id})`} />
+          {/* 앞뒤가 빈 값 하나는 선이 안 되므로 점으로 */}
+          {segs.filter((g) => g.length === 1).map(([p]) => <Circle key={p.m} cx={x(p.m)} cy={y(p.v)} r={2} fill={p.v >= limit ? over : color} />)}
+          {last && <Circle cx={x(last.m)} cy={y(last.v)} r={4} fill="#fff" stroke={last.v >= limit ? over : color} strokeWidth={2.4} />}
+          {!last && <SvgText x={P.l + iw / 2} y={bottom - 16} fontSize={13} fill={C.textSub} textAnchor="middle" fontFamily={FONT[500]}>이 시간에는 기록이 없어요</SvgText>}
 
-          {/* 기준선 */}
-          <Line x1={P.l} x2={W - P.r} y1={y(limit)} y2={y(limit)} stroke={over} strokeDasharray="4 4" />
+          {/* 기간 줄: 열려 있던(켜져 있던) 시간만 칠한다 */}
+          {periods.length > 0 && (
+            <G>
+              <SvgText x={P.l - 6} y={laneY('periods') + 4} fontSize={11} fill={C.textSub} textAnchor="end" fontFamily={FONT[500]}>{PERIOD[periods[0].kind].lane}</SvgText>
+              <Rect x={P.l} y={laneY('periods') - 4} width={iw} height={8} rx={2} fill="#eef1f7" />
+              {periods.map((p) => (
+                <Rect key={p.a} x={x(p.a)} y={laneY('periods') - 4} width={Math.max(2, x(p.b) - x(p.a))} height={8} rx={1} fill={PERIOD[p.kind].fg} />
+              ))}
+            </G>
+          )}
 
-          {/* 환기 알림: 선 위에 종 */}
-          {alerts.map((a) => {
-            const cx = x(a.m), cy = y(valueAt(a.m));
-            return (
-              <G key={a.id}>
-                <Circle cx={cx} cy={cy} r={10} fill="#fff" stroke={C.warn} strokeWidth={1.8} />
-                <G transform={`translate(${cx - 6} ${cy - 6}) scale(0.5)`}>
-                  {BELL.map((d) => <Path key={d} d={d} fill="none" stroke={C.warn} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />)}
+          {/* 알림 줄: 하나면 점, 몰려 있으면 개수 */}
+          {alerts.length > 0 && (
+            <G>
+              <SvgText x={P.l - 6} y={laneY('alerts') + 4} fontSize={11} fill={C.textSub} textAnchor="end" fontFamily={FONT[500]}>알림</SvgText>
+              {clusterAlerts(alerts, x).map((a) => (
+                <G key={a.id}>
+                  <Circle cx={a.cx} cy={laneY('alerts')} r={a.n > 1 ? 8 : 4.5} fill={a.n > 1 ? C.warnText : C.warn} />
+                  {a.n > 1 && <SvgText x={a.cx} y={laneY('alerts') + 3.8} fontSize={10.5} fill="#fff" textAnchor="middle" fontFamily={FONT[700]}>{a.n}</SvgText>}
                 </G>
-              </G>
-            );
-          })}
-
-          {/* 마지막 값 */}
-          <Circle cx={x(last.m)} cy={y(last.v)} r={3.8} fill="#fff" stroke={last.v >= limit ? over : color} strokeWidth={2.2} />
+              ))}
+            </G>
+          )}
 
           {/* 시간 축 */}
-          {axis && ticks.map((m, i) => (
-            <SvgText key={m} x={x(m)} y={height - 5} fontSize={10} fill="#9aa3b8" fontFamily={FONT[500]}
+          {ticks.map((m, i) => (
+            <SvgText key={m} x={x(m)} y={H - 4} fontSize={11} fill={C.textSub} fontFamily={FONT[500]}
               textAnchor={i === 0 ? 'start' : i === ticks.length - 1 ? 'end' : 'middle'}>
-              {hm(m)}
+              {tickList && i === ticks.length - 1 ? '지금' : hm(m)}
             </SvgText>
           ))}
         </Svg>
@@ -389,6 +426,9 @@ function Episode({ ep, first }) {
 
 const s = StyleSheet.create({
   page: { paddingHorizontal: 16, paddingBottom: 120 },
+  range: { flexDirection: 'row', gap: 4, marginTop: 12, padding: 4, borderRadius: 12, backgroundColor: C.border },
+  rangeBtn: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 40, borderRadius: 9 },
+  rangeOn: { backgroundColor: '#fff' },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   valueRow: { flexDirection: 'row', alignItems: 'baseline' },
   chip: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: C.warnBg },
@@ -397,7 +437,8 @@ const s = StyleSheet.create({
   tab: { paddingTop: 8, paddingBottom: 10 },
   tabBar: { position: 'absolute', left: 0, bottom: -1, width: 100, height: 2.5, borderRadius: 2, backgroundColor: C.primary },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  swatch: { width: 14, height: 10, borderRadius: 3, borderWidth: 1.5 },
+  swatch: { width: 14, height: 8, borderRadius: 3 },
+  alertDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: C.warn },
   divider: { borderTopWidth: 1, borderTopColor: C.border },
   epRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
   epIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

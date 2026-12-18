@@ -92,11 +92,22 @@ export function liveDay(trend, history, now = Date.now()) {
   });
   const start = m(from);
   const end = m(now);
-  // 6시간마다 눈금 (양끝과 3시간 안쪽은 글자가 겹쳐서 뺀다)
+  return { start, end, live: true, co2, pmIn, pm: list('outPm25'), co2At: unknownAt, pmInAt: unknownAt, events };
+}
+
+// 최근 hours시간만 크게 보기: 그래프에 넘길 시작 시각·눈금·자르는 함수
+export function zoom(day, hours) {
+  const start = Math.max(day.start, day.end - hours * 60);
+  const step = hours > 6 ? 360 : 60;
+  // step마다 눈금 (양끝에 가까우면 글자가 겹쳐서 뺀다)
   const ticks = [start];
-  for (let t = Math.ceil(start / 360) * 360; t < end; t += 360) if (t - start > 180 && end - t > 180) ticks.push(t);
-  ticks.push(end);
-  return { start, end, ticks, co2, pmIn, pm: list('outPm25'), co2At: unknownAt, pmInAt: unknownAt, events };
+  for (let t = Math.ceil(start / step) * step; t < day.end; t += step) if (t - start > step / 2 && day.end - t > step / 2) ticks.push(t);
+  ticks.push(day.end);
+  return {
+    start, ticks,
+    points: (list) => list.filter((p) => p.m >= start),
+    periods: (list) => list.filter((p) => p.b >= start).map((p) => ({ ...p, a: Math.max(p.a, start) })),
+  };
 }
 
 // 이벤트 → 기간 목록. 창문은 열림~닫힘, 청정기는 켬~(끔 또는 창문 열림 또는 하루 끝)

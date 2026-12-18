@@ -1,6 +1,6 @@
 // 라이브 모드의 추이·제어 이력. 서버가 저장한 실제 기록만 보여 주고, 없으면 안내 문구 (더미로 채우지 않음).
 // 추이(/api/trend)·제어 이력(/api/history) 모두 서버 SQLite
-import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { controlText, kstAt } from '../../shared/live.js'
 import { useHistory, useTrend } from './api.js'
 import { COLORS, REDUCED } from './format.js'
@@ -21,8 +21,29 @@ function simRanges(points) {
   return out
 }
 
+// 기록(10분 간격)이 25분 넘게 비면 그 사이에 빈 점을 넣어, 없는 시간을 선으로 잇지 않는다
+const GAP = 25 * 60_000
+const withGaps = (points) => points.flatMap((p, i) => {
+  const prev = points[i - 1]
+  return prev && p.t - prev.t > GAP ? [{ t: (prev.t + p.t) / 2 }, p] : [p]
+})
+
 function Empty({ title, children }) {
   return <div className="pending-chart"><p><strong>{title}</strong>{children}</p></div>
+}
+
+// 마우스를 올리거나 누른 시각의 값. 그 시각에 값이 없는 선은 '없음'으로 적는다
+function TrendTip({ active, payload, lines, unit }) {
+  const p = active && payload?.[0]?.payload
+  if (!p) return null
+  return (
+    <div className="chart-tip">
+      <strong>{kstAt(p.t)}{p.sim && ' · 가상 센서'}</strong>
+      {lines.every((l) => p[l.key] == null) ? <span>기록이 없는 시간이에요</span> : lines.map((l) => (
+        <span key={l.key}><i className="lg-line" style={{ borderColor: l.color }} />{l.name}<b>{p[l.key] == null ? '없음' : `${p[l.key].toLocaleString('ko-KR')}${unit}`}</b></span>
+      ))}
+    </div>
+  )
 }
 
 // lines: [{ key: 'pm25', name: '실내', color }], limit: 기준선 값
@@ -49,19 +70,26 @@ export function TrendChart({ title, lines, limit, unit }) {
   const top = Math.ceil(Math.max(limit, ...shown.flatMap((p) => lines.map((l) => p[l.key] ?? 0))) * 1.15)
   const sims = simRanges(shown)
   const last = shown[shown.length - 1]
+  const rows = withGaps(shown)
+  // 앞뒤가 모두 빈 값 하나는 선이 안 되므로 점으로 그린다
+  const loneDot = ({ key, cx, cy, index, dataKey, stroke }) => {
+    const has = (i) => rows[i]?.[dataKey] != null
+    return has(index) && !has(index - 1) && !has(index + 1) ? <circle key={key} cx={cx} cy={cy} r={3} fill={stroke} /> : <g key={key} />
+  }
   return (
     <Card title={title} extra={legend}>
       <div className="chart" role="img" aria-label={`${title}, 최근 값 ${lines.map((l) => `${l.name} ${last[l.key] ?? '없음'}${unit}`).join(', ')}`}>
         <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={shown} margin={{ top: 16, right: 16, bottom: 0, left: -8 }}>
+          <LineChart data={rows} margin={{ top: 16, right: 16, bottom: 0, left: -8 }}>
             <CartesianGrid vertical={false} stroke={COLORS.border} />
             <XAxis dataKey="t" type="number" scale="time" domain={[now - 24 * HOUR, now]} ticks={Array.from({ length: 9 }, (_, i) => now - (8 - i) * 3 * HOUR)}
               tickFormatter={(t) => (now - t < HOUR ? '지금' : hourText(t))} tickLine={false} axisLine={false} tick={{ fill: COLORS.sub, fontSize: 12 }} />
             <YAxis domain={[0, top]} tickLine={false} axisLine={false} tick={{ fill: COLORS.sub, fontSize: 12 }} />
             {sims.map(([a, b]) => <ReferenceArea key={a} x1={a - 5 * 60_000} x2={b + 5 * 60_000} fill={COLORS.primaryLight} fillOpacity={0.25} />)}
             <ReferenceLine y={limit} stroke={COLORS.bad} strokeDasharray="4 4" label={{ value: `기준 ${limit.toLocaleString('ko-KR')}`, position: 'insideTopRight', fill: COLORS.bad, fontSize: 12 }} />
+            <Tooltip filterNull={false} content={<TrendTip lines={lines} unit={unit} />} cursor={{ stroke: COLORS.sub, strokeDasharray: '3 3' }} isAnimationActive={!REDUCED} />
             {lines.map((l) => (
-              <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.color} strokeWidth={3} dot={false} connectNulls={false} isAnimationActive={!REDUCED} />
+              <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.color} strokeWidth={3} dot={loneDot} connectNulls={false} isAnimationActive={!REDUCED} />
             ))}
           </LineChart>
         </ResponsiveContainer>
