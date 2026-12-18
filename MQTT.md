@@ -233,7 +233,7 @@ mosquitto_pub -t iot3/purifier/cmd/purifier/fmt/json   -m '{"d":{"purifier":"on"
 - [x] 라파 게이트웨이 → EC2 io7 클라우드: `mqtt://<No-IP 도메인>:1883`, 게이트웨이 `gateway1`(type gateway). 장치는 게이트웨이가 자동 등록 — EC2 콘솔에 같은 ID를 직접 등록해 두면 자동 등록이 막혀요
 - [x] EC2 io7 콘솔에서 앱 계정 발급 (서버 `MQTT_USER`, `MQTT_PASS`)
 - [x] 장치 4개(`indoor`, `outdoorpm`, `window`, `purifier`) 게이트웨이 자동 등록 확인 (2026-12-18, 9-1번 순서)
-- [ ] `outdoorpm`이 `humidity`도 보내기 (고습일 때 공공 API로 바꾸는 판단에 필요, 7번)
+- [ ] 실외 고습 판단: `outdoorpm`(PMS7003)에는 습도가 없어서(습도는 `indoor`의 SCD41만) 지금은 고습이어도 실외 센서 값을 그대로 씀. 기상청 습도로 판단할지 정하기
 - [ ] 서보 열림·닫힘 각도 (미니어처에 맞춰 조정)
 - [x] 히스테리시스 값, 수동 조작 후 자동 제어 멈춤 시간 (8번)
 - [ ] 미니어처 시연용 기준값 (실제 환경에 맞춰 조정)
