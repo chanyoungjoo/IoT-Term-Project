@@ -79,19 +79,23 @@ class RuleEngine:
             self.send(want)
 
 
-# 가상 센서 시나리오: (초, CO2, 실내 PM2.5). 사이 값은 직선으로 잇고, 끝나면 처음부터 반복한다
-# 한 바퀴 1분: 약 3초 뒤 창문 열기 추천(30초쯤 유지) → 약 35초 뒤 팬 켜짐 → 약 53초 뒤 팬 꺼짐
-SIM_POINTS = [(0, 600, 12), (5, 1300, 12), (30, 1200, 12), (38, 800, 55), (48, 700, 50), (55, 600, 20), (60, 600, 12)]
+# 가상 센서 시나리오: (초, CO2, 실내 PM2.5, 실외 PM2.5). 사이 값은 직선으로 잇고, 끝나면 처음부터 반복한다
+# 장면 1 (0~60초, 바깥 좋음): 3초쯤 창문 열기 추천(규칙 2) → 35초쯤 팬 켜짐(규칙 1) → 53초쯤 팬 꺼짐
+# 장면 2 (60~100초, 바깥 나쁨): 63초쯤 팬 켜짐 + 창문이 열려 있으면 닫기 추천(규칙 3) → 93초쯤 팬 꺼짐
+SIM_POINTS = [
+    (0, 600, 12, 12), (5, 1300, 12, 12), (30, 1200, 12, 12), (38, 800, 55, 12), (48, 700, 50, 12), (55, 600, 20, 12),
+    (60, 600, 12, 12), (65, 1300, 12, 60), (90, 1200, 12, 60), (96, 600, 12, 12), (100, 600, 12, 12),
+]
 SIM_SEC = 2              # 보내는 주기 (짧은 시나리오라 진짜 센서의 5초보다 자주)
 SIM_STOP_SEC = 10 * 60   # 끄는 걸 잊어도 이 시간 뒤에 멈춘다
 
 
 def sim_values(t):
     t %= SIM_POINTS[-1][0]
-    for (t0, c0, p0), (t1, c1, p1) in zip(SIM_POINTS, SIM_POINTS[1:]):
+    for (t0, *a), (t1, *b) in zip(SIM_POINTS, SIM_POINTS[1:]):
         if t <= t1:
             k = (t - t0) / (t1 - t0)
-            return c0 + (c1 - c0) * k, p0 + (p1 - p0) * k
+            return [x + (y - x) * k for x, y in zip(a, b)]
 
 
 class VirtualSensor:
@@ -120,10 +124,10 @@ class VirtualSensor:
                 self._send()
 
     def _send(self):
-        co2, pm25 = sim_values(self.clock() - self.started)
+        co2, pm25, outdoor = sim_values(self.clock() - self.started)
         co2, pm25 = round(co2 + random.uniform(-8, 8)), round(pm25 + random.uniform(-1, 1))
         self.publish("indoor", {"pm25": pm25, "pm10": round(pm25 * 1.4), "co2": co2, "temperature": 23.5, "humidity": 46, "sim": 1})
-        self.publish("outdoorpm", {"pm25": 12, "pm10": 20, "sim": 1})  # 바깥 공기 좋음
+        self.publish("outdoorpm", {"pm25": round(outdoor), "pm10": round(outdoor * 1.4), "sim": 1})
 
     def _stop(self):
         self.started = None

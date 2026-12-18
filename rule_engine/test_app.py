@@ -99,15 +99,18 @@ class VirtualSensorTest(unittest.TestCase):
         self.sensor.on_command({"sim": "stop"})
         self.assertEqual(self.out, [])
 
-    def test_한_바퀴_동안_팬이_한_번_켜졌다_꺼진다(self):
+    def test_한_바퀴_동안_팬이_규칙1과_규칙3으로_한_번씩_켜졌다_꺼진다(self):
         self.sensor.on_command({"sim": "start"})
         self.run_for(app.SIM_POINTS[-1][0])
-        self.assertEqual(self.sent, ["off", "on", "off"])
+        self.assertEqual(self.sent, ["off", "on", "off", "on", "off"])
         co2 = [d["co2"] for dev, d in self.out if dev == "indoor"]
         self.assertTrue(max(co2) > app.CO2[0] + 200 and min(co2) < 650)
         # 창문 열기 추천: CO2 높고 PM2.5는 정상인 구간이 있어야 한다 (누를 시간 25초 이상)
-        ok = [d for dev, d in self.out if dev == "indoor" and d["co2"] >= app.CO2[0] and d["pm25"] < app.INDOOR_PM25[0]]
-        self.assertGreaterEqual(len(ok) * app.SIM_SEC, 25)
+        pairs = list(zip([d for dev, d in self.out if dev == "indoor"], [d for dev, d in self.out if dev == "outdoorpm"]))
+        high = [o["pm25"] for d, o in pairs if d["co2"] >= app.CO2[0] and d["pm25"] < app.INDOOR_PM25[0]]
+        self.assertGreaterEqual(sum(o < app.OUTDOOR_PM25[0] for o in high) * app.SIM_SEC, 25)
+        # 창문 닫기 추천 + 규칙 3: CO2 높고 실외가 나쁜 구간
+        self.assertGreaterEqual(sum(o >= app.OUTDOOR_PM25[0] for o in high) * app.SIM_SEC, 25)
 
     def test_켜져_있는_동안_진짜_센서_값은_무시한다(self):
         self.sensor.on_command({"sim": "start"})

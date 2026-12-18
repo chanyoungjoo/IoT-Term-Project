@@ -111,7 +111,7 @@ function VirtualSensor({ on }) {
   const result = device === 'sim' && message
   return (
     <Card title="가상 센서 (시연용)">
-      <p className="muted" style={{ margin: '0 0 12px' }}>센서 대신 가상 값을 보내요. CO₂와 PM2.5가 1분 동안 차례로 올랐다가 내려가기를 반복하고, 자동 제어는 실제로 움직여요.</p>
+      <p className="muted" style={{ margin: '0 0 12px' }}>센서 대신 가상 값을 보내요. 바깥 공기가 좋을 때와 나쁠 때를 1분 40초 동안 차례로 보여 주기를 반복하고, 자동 제어는 실제로 움직여요.</p>
       <div className="btn-group" role="group" aria-label="가상 센서">
         <button type="button" className="btn" disabled={on || Boolean(pending)} onClick={() => control.send('sim', 'start')}>가상 센서 시작</button>
         <button type="button" className="btn" disabled={!on || Boolean(pending)} onClick={() => control.send('sim', 'stop')}>정지</button>
