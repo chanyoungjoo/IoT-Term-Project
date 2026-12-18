@@ -200,7 +200,7 @@ export function AiMessage({ m, schedule, onStreamed, onAction, onTick, live }) {
 // ── 카드 ────────────────────────────────────────────
 function MessageCard({ card, schedule, live, onAction }) {
   if (card.type === 'schedule') return <ScheduleCard live={live} card={card} schedule={schedule} onAction={onAction} />;
-  if (card.type === 'rule') return <RuleCard locked={live} card={card} onAction={onAction} />;
+  if (card.type === 'rule') return <RuleCard card={card} onAction={onAction} />;
   if (card.type === 'evidence') return <EvidenceCard card={card} />;
   if (card.type === 'list') return <ListCard card={card} onAction={onAction} />;
   if (card.type === 'control') return <LinkButton label="제어 탭으로 가기" onPress={() => onAction('go:control')} />;
@@ -265,8 +265,6 @@ const relative = (ms) => {
   return `${Math.floor(min / 60)}시간 ${min % 60 ? `${min % 60}분 ` : ''}뒤`;
 };
 
-const RULE_LOCKED_NOTE = '실제 센서 모드에서는 아직 규칙을 등록할 수 없어요.'; // 서버의 규칙 실행을 연결하면 연다
-
 function ScheduleCard({ card, schedule, live, onAction }) {
   const pending = schedule?.status === 'pending';
   const now = useNow(!card.status || pending);
@@ -322,7 +320,7 @@ function ScheduleCard({ card, schedule, live, onAction }) {
   );
 }
 
-function RuleCard({ card, locked, onAction }) {
+function RuleCard({ card, onAction }) {
   if (card.status === 'replaced') return <Muted text={`‘${card.name}’ 초안은 새 버전으로 바뀌었어요`} />;
   return (
     <View style={s.card}>
@@ -330,7 +328,8 @@ function RuleCard({ card, locked, onAction }) {
       <Block label="언제" text={card.when} bg={C.bg} fg={C.textSub} />
       <Block label="동작" text={card.action} bg={C.primarySoft} fg={C.primaryDeep} />
       <Block label="예외 · 안전 조건" text={card.except} bg={C.warnBg} fg={C.warnText} shield />
-      <Note text={locked ? RULE_LOCKED_NOTE : card.preview} />
+      <Note text={card.preview} />
+      {card.error && <Note tone="warn" text={card.error} />}
       {card.status === 'added' ? (
         <View style={[s.added]}>
           <Check size={16} color={C.okText} strokeWidth={3} />
@@ -339,7 +338,7 @@ function RuleCard({ card, locked, onAction }) {
       ) : (
         <View style={s.btns}>
           <Btn label="고치기" onPress={() => onAction('rule:edit')} />
-          <Btn label="규칙 추가" primary disabled={locked} onPress={() => onAction('rule:add')} />
+          <Btn label="규칙 추가" primary disabled={card.busy} onPress={() => onAction('rule:add')} />
         </View>
       )}
     </View>
@@ -409,7 +408,7 @@ function Muted({ text }) {
 }
 
 // ── 내 자동화 (아래에서 올라오는 시트) ─────────────────────
-export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel, onToggle, live }) {
+export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel, onToggle, onDelete, live }) {
   const now = useNow(visible);
   const order = { sent: 1, pending: 1, done: 2, failed: 3, skipped: 3, canceled: 4 };
   const open = (sc) => order[sc.status] <= 1; // 아직 끝나지 않은 예약
@@ -462,7 +461,7 @@ export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel,
 
           <View style={s.sec}>
             <T w={700} size={13} color={C.textSub}>내가 만든 규칙</T>
-            {rules.length === 0 && <T size={14} color={C.textSub} style={{ paddingVertical: 8 }}>{live ? '실제 센서 모드의 규칙은 아직 준비 중이에요.' : '아직 규칙이 없어요. “시험 시간엔 청정기 꺼줘”처럼 말해 보세요.'}</T>}
+            {rules.length === 0 && <T size={14} color={C.textSub} style={{ paddingVertical: 8 }}>{live ? '아직 규칙이 없어요. “평일 4시 반마다 청정기 꺼줘”처럼 말해 보세요.' : '아직 규칙이 없어요. “시험 시간엔 청정기 꺼줘”처럼 말해 보세요.'}</T>}
             {rules.map((r) => (
               <View key={r.id} style={s.item}>
                 <View style={[s.itemIcon, { backgroundColor: PURPLE_BG }]}><ListChecks size={20} color={PURPLE} /></View>
@@ -471,11 +470,16 @@ export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel,
                   <T size={12} color={C.textSub}>{r.summary}</T>
                   <View style={s.quote}><T size={12} color={PURPLE} numberOfLines={2}>{`“${r.quote}”`}</T></View>
                 </View>
-                <Switch label={`${r.name} 규칙`} value={r.on} onValueChange={() => onToggle(r.id)} />
+                <View style={{ alignItems: 'center', gap: 8 }}>
+                  <Switch label={`${r.name} 규칙`} value={r.on} onValueChange={() => onToggle(r.id)} />
+                  <PressScale onPress={() => onDelete(r.id)} style={s.cancel} accessibilityRole="button" accessibilityLabel={`${r.name} 규칙 삭제`}>
+                    <T w={800} size={13} color={C.badText}>삭제</T>
+                  </PressScale>
+                </View>
               </View>
             ))}
             {rules.length > 0 && (
-              <T size={12} color={C.textSub} style={{ marginTop: 4 }}>지금은 프로토타입이라 규칙은 저장만 돼요. 서버 규칙 엔진이 연결되면 실제로 동작해요.</T>
+              <T size={12} color={C.textSub} style={{ marginTop: 4 }}>{live ? '정한 시각에 서버가 실행해요. 10분 안에 직접 조작한 장치는 건너뛰어요.' : '시연 데이터에서는 규칙이 저장만 되고 실행되지 않아요.'}</T>
             )}
           </View>
 

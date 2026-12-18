@@ -32,20 +32,17 @@ const TOOLS = [
   },
   {
     name: 'propose_rule',
-    description: '조건이 될 때마다 반복 실행되는 자동화 규칙을 제안한다. 실제 등록은 선생님이 카드에서 확인한 뒤에만 한다.',
+    description: '매일 또는 평일 정해진 시각마다 반복 실행되는 규칙을 제안한다. 실제 등록은 사람이 카드에서 확인한 뒤에만 한다. 안전 조건은 서버 코드가 붙인다.',
     input_schema: {
       type: 'object',
       properties: {
-        name: { type: 'string', description: '짧은 규칙 이름 (예: 시험 시간 저소음)' },
-        when: { type: 'string', description: '언제·어떤 조건에서 동작하는지 한 줄 요약 (예: 시간표에 시험이 있는 교시)' },
-        device: { type: 'string', enum: ['purifier', 'window'] },
+        name: { type: 'string', description: '짧은 규칙 이름 (예: 하교 후 절전)' },
+        device: { type: 'string', enum: ['purifier', 'window'], description: 'purifier=공기청정기, window=창문' },
         action: { type: 'string', enum: ['on', 'off', 'open', 'close'] },
-        exception: {
-          type: 'string',
-          description: `안전 예외 조건. 청정기를 끄는 규칙이면 반드시 "PM2.5 ${THRESHOLDS.indoorPm25Bad} 이상이면 다시 켜기"처럼 숫자 기준을 포함`,
-        },
+        days: { type: 'string', enum: ['daily', 'weekdays'], description: 'daily=매일, weekdays=평일(월~금)' },
+        time: { type: 'string', description: '실행 시각, 24시간제 HH:MM (예: 16:30)' },
       },
-      required: ['name', 'when', 'device', 'action', 'exception'],
+      required: ['name', 'device', 'action', 'days', 'time'],
     },
   },
   {
@@ -115,9 +112,10 @@ function systemPrompt(ctx) {
 - "나중에 한 번" 실행 → propose_schedule. 시각이면 at(24시간제), 상대 시간이면 delay_seconds.
 - 학교 수업 기준으로 "1시~7시"는 오후(13~19시)로 해석해.
 - 이미 지난 시각이거나 날짜가 애매하면 예약하지 말고 되물어. 예약은 오늘 안의 시각만 가능해.
-- "~엔", "~할 때마다"처럼 반복되는 조건 → propose_rule.
-- "시험 시간", "수업 시간"처럼 시간표에 관한 조건은 when에 "시간표에 시험이 있는 교시"처럼 시간표 기준으로 적어.
-- 직전에 제안한 규칙을 고쳐 달라고 하면("50 말고 40으로") 고친 내용으로 propose_rule을 다시 호출해.
+- "매일 8시에", "평일 4시 반마다"처럼 정해진 시각에 반복 → propose_rule (days, time). 요일을 말하지 않으면 평일로 해.
+- 반복 규칙은 시각 기준만 만들 수 있어. "시험 시간엔", "먼지 심하면"처럼 시간표나 센서 값이 조건이면 만들지 말고, "시각을 정해 주시면 만들 수 있어요"라고 안내해.
+- 안전 조건(PM2.5 ${THRESHOLDS.indoorPm25Bad} 이상이면 청정기를 끄지 않음, 실외 공기가 나쁘면 창문을 열지 않음)은 코드가 항상 지키니 따로 묻지 마.
+- 직전에 제안한 규칙을 고쳐 달라고 하면("4시 말고 5시로") 같은 이름으로 propose_rule을 다시 호출해.
 - "지금 바로" 켜고 끄기 → 도구 없이 "제어 탭에서 바로 할 수 있어요"라고 한 문장으로만 안내.
 - "왜?" 질문 → get_event_log를 먼저 호출하고, 기록에 있는 사실만으로 설명.
 - 기록을 설명할 때는 "언제 예약했는지"와 "언제 실행됐는지"를 구분해서 말해.

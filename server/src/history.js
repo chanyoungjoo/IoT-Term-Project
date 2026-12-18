@@ -1,6 +1,6 @@
 // 제어 이력·알림 기록 (SQLite, 예약과 같은 DB 파일). 센서 추이는 trend.js가 같은 파일의 다른 표에 둔다.
 // - control: 장치 상태가 실제로 바뀐 순간을 기록한다. 누가 했는지(by)는 서버가 보낸 명령과 맞춰 본다
-//            user(웹·앱 버튼) · schedule(AirChat 예약) · auto(공기청정기, 서버 명령 없이 바뀜 = 라파 Rule 엔진) · device(창문, 현장에서 직접)
+//            user(웹·앱 버튼) · schedule(AirChat 예약) · rule(AirChat 반복 규칙) · auto(공기청정기, 서버 명령 없이 바뀜 = 라파 Rule 엔진) · device(창문, 현장에서 직접)
 //            가상 센서 시작·정지는 상태 보고가 따로 없어서 명령을 보낸 순간에 기록한다
 // - alert:   실내 PM2.5·CO₂가 기준을 넘은 순간. Rule 엔진과 같은 히스테리시스로, 내려갔다 다시 넘을 때만 새로 기록한다
 // sim=1이면 가상 센서가 켜져 있던 동안의 기록이다 (화면에서 진짜 기록과 구분).
@@ -44,7 +44,7 @@ export function createHistory({ path, now = Date.now }) {
   };
 
   return {
-    // 서버가 명령을 보낸 직후 부른다. by: 'user' | 'schedule'
+    // 서버가 명령을 보낸 직후 부른다. by: 'user' | 'schedule' | 'rule'
     sent(device, action, by) {
       if (device === 'sim') return add('control', { device, action, by });
       expected.set(device, { action, by, at: now() });
