@@ -3,7 +3,7 @@
 import { THRESHOLDS } from '../../../shared/rules.js'
 import LiveDeviceCards from '../LiveDeviceCards.jsx'
 import LiveFrame from '../LiveFrame.jsx'
-import { apiPmText, kstTime, weatherText } from '../../../shared/live.js'
+import { apiPmText, kstTime, outdoorSourceText, weatherText } from '../../../shared/live.js'
 import { ControlLog, TrendChart } from '../LiveHistory.jsx'
 import { COLORS } from '../format.js'
 import { Card, Meter, Stat, StatusBadge } from '../ui.jsx'
@@ -40,11 +40,15 @@ function LiveBody({ v }) {
         <p>{v.decision ? v.decision.message : '실내 센서가 연결되면 공기 상태를 판단해 알려 드려요.'}</p>
       </section>
 
-      <div className="stats-row stats-4">
+      {/* 판단에 쓰는 값(실내 PM2.5·CO₂·실외 PM2.5)을 앞에, 쾌적도(온도·습도)를 뒤에 */}
+      <div className="stats-row">
         <Stat label="실내 PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit={has('pm25') && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
           sub={limitOf('pm25', THRESHOLDS.indoorPm25Bad, pmBad, `기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만`)} />
         <Stat label="실내 CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit={has('co2') && 'ppm'} tone={co2High ? 'warn' : undefined}
           sub={limitOf('co2', THRESHOLDS.co2High, co2High, `기준 ${fmt(THRESHOLDS.co2High)}ppm 미만`)} />
+        {/* 실외 센서 값인지 공공 API 값인지, 바꿨다면 왜인지 값 아래에 적는다 */}
+        <Stat label="실외 PM2.5" value={v.outPm ?? '-'} unit={v.outPm != null && '㎍/㎥'} tone={v.outState === 'bad' ? 'bad' : undefined}
+          sub={<>{v.outPm != null && <Meter value={v.outPm} max={THRESHOLDS.outdoorPm25Bad * 1.6} level={v.outState === 'bad' ? 'bad' : 'ok'} />}<span>{outdoorSourceText(outdoor)}</span></>} />
         <Stat label="온도" value={has('temperature') ? sensor.temperature.toFixed(1) : '-'} unit={has('temperature') && '°C'}
           sub={subOf('temperature', `적정 ${THRESHOLDS.comfortTemp.join('~')}°C`)} />
         <Stat label="습도" value={has('humidity') ? sensor.humidity : '-'} unit={has('humidity') && '%'}
@@ -54,7 +58,7 @@ function LiveBody({ v }) {
       <div className="dash-grid">
         <div className="col">
           <TrendChart title="오늘 실내·실외 PM2.5" unit="㎍/㎥" limit={THRESHOLDS.indoorPm25Bad}
-            lines={[{ key: 'outPm25', name: '실외', color: COLORS.warn }, { key: 'pm25', name: '실내', color: COLORS.primary }]} />
+            lines={[{ key: 'outPm25', name: '실외 센서', color: COLORS.warn }, { key: 'pm25', name: '실내', color: COLORS.primary }]} />
           <ControlLog />
         </div>
         <div className="col">
