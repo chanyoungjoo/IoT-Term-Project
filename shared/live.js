@@ -234,3 +234,16 @@ export function alertText(e) {
     ? `PM2.5 ${e.value}㎍/㎥ (기준 ${THRESHOLDS.indoorPm25Bad})`
     : `CO₂ ${Math.round(e.value).toLocaleString('ko-KR')}ppm (기준 ${THRESHOLDS.co2High.toLocaleString('ko-KR')})`;
 }
+
+// 실외 값 출처 한 줄 (웹·앱 공용): 센서를 쓰면 "실외 센서", 공공 API로 바꿨으면 왜 바꿨는지까지
+// pickOutdoorPm(rules.js)과 같은 순서로 판단한다
+export function outdoorSourceText(outdoor) {
+  const { pm25, source } = pickOutdoorPm(outdoor);
+  if (source === 'sensor') return '실외 센서';
+  const s = outdoor?.sensor;
+  const why = !s ? '실외 센서 미연결'
+    : !s.online ? '실외 센서 연결 끊김'
+    : s.pm25 == null ? '실외 센서 값 없음'
+    : `실외 습도 ${s.humidity}%라 센서 대신`; // 고습이면 미세먼지 센서가 높게 읽는다
+  return pm25 == null ? `받은 값 없음 (${why})` : `공공 API (${why})`;
+}

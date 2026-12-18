@@ -1,7 +1,7 @@
 // 실행: node src/live.test.js — 라이브 모드 약속(응답 형태, 더미와 같은 형태, 더미로 채우지 않기) 확인
 import assert from 'node:assert/strict'
 import * as d from '../../shared/dummyData.js'
-import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore, rainText, weatherText, apiPmText, kstTime, controlText, alertText, kstAt } from '../../shared/live.js'
+import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore, rainText, weatherText, apiPmText, kstTime, controlText, alertText, kstAt, outdoorSourceText } from '../../shared/live.js'
 import { getSnapshot } from './api.js'
 
 // 1) 더미로 만든 견본이 라이브 응답 형태를 통과한다 = 더미와 라이브의 형태가 같다
@@ -124,5 +124,15 @@ assert.deepEqual(controlText({ device: 'x', action: 'y', by: 'z' }), { device: '
 assert.equal(alertText({ metric: 'pm25', value: 38 }), 'PM2.5 38㎍/㎥ (기준 35)')
 assert.equal(alertText({ metric: 'co2', value: 1012 }), 'CO₂ 1,012ppm (기준 1,000)')
 assert.equal(kstAt(Date.parse('2026-12-18T00:05:00Z')), '오전 9:05')
+
+// 9) 실외 값 출처: 공공 API로 바꿨으면 이유까지
+const api = { pm25: 27, ageMinutes: 10 }
+const out = (sensor) => outdoorSourceText({ sensor, api })
+assert.equal(out({ pm25: 12, humidity: 50, online: true }), '실외 센서')
+assert.equal(out(null), '공공 API (실외 센서 미연결)')
+assert.equal(out({ pm25: 12, humidity: 50, online: false }), '공공 API (실외 센서 연결 끊김)')
+assert.equal(out({ pm25: null, humidity: 50, online: true }), '공공 API (실외 센서 값 없음)')
+assert.equal(out({ pm25: 12, humidity: 85, online: true }), '공공 API (실외 습도 85%라 센서 대신)')
+assert.equal(outdoorSourceText({ sensor: null, api: null }), '받은 값 없음 (실외 센서 미연결)')
 
 console.log('live ok')
