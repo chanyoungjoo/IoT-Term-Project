@@ -7,6 +7,9 @@
 export const THRESHOLDS = {
   indoorPm25Bad: 35, // 실내 PM2.5 이상이면 경고
   co2High: 1000, // CO₂ 이상이면 환기 필요
+  // 내려갔다고 보는 값 (켰다 껐다 반복하지 않게 차이를 둔다, MQTT.md 8번 · rule_engine/app.py와 같음)
+  indoorPm25Clear: 30,
+  co2Clear: 900,
   outdoorPm25Bad: 36, // 실외 PM2.5 이상이면 나쁨
   outdoorHumidityHigh: 80, // 실외 습도 이상이면 센서 대신 API 값 사용
   apiMaxAgeMinutes: 120, // API 값이 이보다 오래되면 버림

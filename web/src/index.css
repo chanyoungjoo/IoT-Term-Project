@@ -405,6 +405,7 @@ th[aria-sort='ascending'] .th-sort, th[aria-sort='descending'] .th-sort { color:
 .pending-chart { display: grid; place-items: center; height: 280px; text-align: center; background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px 56px); }
 .pending-chart p { margin: 0; padding: 12px 20px; background: var(--surface); color: var(--text-sub); font-size: 14px; }
 .pending-chart strong { display: block; margin-bottom: 4px; color: var(--text); font-size: 16px; }
+.chart-note { margin: 8px 0 0; font-size: 12px; }
 .live-rows { display: flex; flex-direction: column; gap: 10px; margin: 0; }
 .live-rows div { display: flex; justify-content: space-between; gap: 12px; }
 .live-rows dt { color: var(--text-sub); }

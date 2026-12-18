@@ -3,10 +3,11 @@
 //   getTrend()가 같은 모양({ start, end, co2, pmIn, pm, events })만 돌려주면 화면은 그대로 쓸 수 있다.
 // - 기간(창문 열림·청정기 가동)과 사건 묶기는 이벤트 목록에서 코드로 계산한다.
 import { THRESHOLDS } from '../../shared/rules';
+import { alertText, controlText } from '../../shared/live';
 
 // 'HH:MM' ↔ 분
 export const toMin = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
-export const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+export const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 // 몇 개의 기준점 사이를 직선으로 이어 10분 간격 값을 만든다
 function series(points, start, end, step = 10) {
@@ -59,6 +60,45 @@ export function getTrend(_roomId) {
   return DEMO;
 }
 
+// ─── 라이브: 서버 기록 → getTrend()와 같은 모양 ───
+// trend: /api/trend 응답 (io7 InfluxDB, 10분 평균), history: /api/history 응답 (서버 SQLite). 최근 24시간만.
+// m은 '어제 0시(한국 시간)'부터 센 분이라, 자정을 넘어도 그래프가 이어진다 (hm은 24로 나눈 나머지로 표시)
+const HOUR = 3600_000;
+const KST_MIN = 9 * 60;
+// 장치 기록 → 화면 사건 종류
+const LIVE_KIND = {
+  'window:open': ['open', '창문 열림'], 'window:close': ['close', '창문 닫힘'],
+  'purifier:on': ['purOn', '공기청정기 켬'], 'purifier:off': ['purOff', '공기청정기 끔'],
+  'alert:co2': ['alert', '환기 알림'], 'alert:pm25': ['dust', '실내 미세먼지 높음'],
+};
+// 사건 결과의 '분 단위' 값은 알 수 없다 (추이는 10분 평균이라 몇 분짜리 변화가 평평하게 묻힌다).
+// 그래서 라이브 사건은 알림에 기록된 값(최고)과 걸린 시간만 보여 준다
+const unknownAt = () => NaN;
+
+export function liveDay(trend, history, now = Date.now()) {
+  const toMin = (t) => Math.floor(t / 60000) + KST_MIN;
+  const base = Math.floor((toMin(now) - 1440) / 1440) * 1440;
+  const m = (t) => toMin(t) - base;
+  const from = now - 24 * HOUR;
+  const points = (trend?.points ?? []).filter((p) => p.t >= from);
+  const list = (k) => points.filter((p) => p[k] != null).map((p) => ({ m: m(p.t), v: p[k] }));
+  const co2 = list('co2');
+  const pmIn = list('pm25');
+  const events = (history?.events ?? []).filter((e) => e.at >= from).reverse().flatMap((e) => {
+    const k = LIVE_KIND[e.kind === 'alert' ? `alert:${e.metric}` : `${e.device}:${e.action}`];
+    if (!k) return []; // 가상 센서 시작·정지 등
+    const desc = e.kind === 'alert' ? alertText(e) : `${controlText(e).by}${e.by === 'auto' ? ' (Rule 엔진)' : ''}`;
+    return [{ id: `h${e.id}`, m: m(e.at), kind: k[0], title: k[1], desc: e.sim ? `${desc} · 가상 센서` : desc, value: e.value ?? undefined }];
+  });
+  const start = m(from);
+  const end = m(now);
+  // 6시간마다 눈금 (양끝과 3시간 안쪽은 글자가 겹쳐서 뺀다)
+  const ticks = [start];
+  for (let t = Math.ceil(start / 360) * 360; t < end; t += 360) if (t - start > 180 && end - t > 180) ticks.push(t);
+  ticks.push(end);
+  return { start, end, ticks, co2, pmIn, pm: list('outPm25'), co2At: unknownAt, pmInAt: unknownAt, events };
+}
+
 // 이벤트 → 기간 목록. 창문은 열림~닫힘, 청정기는 켬~(끔 또는 창문 열림 또는 하루 끝)
 export function buildPeriods(events, end) {
   const out = [];
@@ -81,18 +121,37 @@ export function buildPeriods(events, end) {
 // 이벤트 → 사건.
 // - 환기 알림(alert)에서 시작 → 창문 닫힘(close)에서 끝: 결과는 CO₂
 // - 실내 미세먼지(dust)에서 시작 → 공기청정기 끔(purOff)에서 끝: 결과는 실내 PM2.5
+// - 두 종류는 따로 센다. 공기청정기 동작은 열린 미세먼지 사건이 있으면 그쪽, 아니면 환기 사건에 붙인다
+// - 같은 종류 알림이 또 오면 앞 사건은 그 사이에 기준 아래로 내려간 것이다 (서버는 충분히 내려간 뒤에만 새로 기록).
+//   끝 시각은 값이 처음 내려간 때. 값으로 알 수 없으면 걸린 시간을 보여 주지 않는다
 // at: { co2At, pmInAt } 시각별 값을 구하는 함수
+const CLEAR = { alert: THRESHOLDS.co2Clear, dust: THRESHOLDS.indoorPm25Clear };
 export function buildEpisodes(events, at) {
   const END = { alert: 'close', dust: 'purOff' };
+  const valueOf = (type) => (type === 'dust' ? at.pmInAt : at.co2At);
   const out = [];
-  let cur = null;
+  const open = {};
+  const finish = (type, end) => { open[type].end = end; out.push(open[type]); delete open[type]; };
   for (const e of events) {
-    if (!cur && END[e.kind]) cur = { id: e.id, type: e.kind, start: e.m, steps: [] };
-    if (!cur) continue; // 알림 없이 일어난 동작은 사건에 넣지 않음
-    cur.steps.push(e);
-    if (e.kind === END[cur.type]) { cur.end = e.m; out.push(cur); cur = null; }
+    if (END[e.kind]) {
+      const prev = open[e.kind];
+      if (prev) {
+        let end = null;
+        for (let m = prev.start; m < e.m; m += 5) if (valueOf(e.kind)(m) < CLEAR[e.kind]) { end = m; break; }
+        prev.settled = true;
+        prev.endKnown = end != null;
+        finish(e.kind, end ?? e.m);
+      }
+      open[e.kind] = { id: e.id, type: e.kind, start: e.m, steps: [e] };
+      continue;
+    }
+    const type = (e.kind === 'purOn' || e.kind === 'purOff') && open.dust ? 'dust' : open.alert ? 'alert' : null;
+    if (!type) continue; // 알림 없이 일어난 동작은 사건에 넣지 않음
+    open[type].steps.push(e);
+    if (e.kind === END[type]) finish(type, e.m);
   }
-  if (cur) out.push(cur); // 아직 진행 중
+  out.push(...Object.values(open)); // 아직 진행 중
+  out.sort((a, b) => a.start - b.start);
   return out.map((ep) => {
     const dust = ep.type === 'dust';
     const valueAt = dust ? at.pmInAt : at.co2At;
@@ -101,16 +160,17 @@ export function buildEpisodes(events, at) {
     for (let m = ep.start; m <= (ep.end ?? ep.start); m += 5) peak = Math.max(peak, valueAt(m));
     const usedPurifier = ep.steps.some((s) => s.kind === 'purOn');
     let title = '대응 중';
-    if (done) title = dust ? '실내 미세먼지를 공기청정기로 해결' : usedPurifier ? '실외가 나빠 공기청정기로 대응' : '환기로 해결';
+    if (ep.settled) title = '기준 아래로 내려감';
+    else if (done) title = dust ? '실내 미세먼지를 공기청정기로 해결' : usedPurifier ? '실외가 나빠 공기청정기로 대응' : '환기로 해결';
     return {
       ...ep,
       done,
       title,
       metric: dust ? '실내 PM2.5' : 'CO₂',
       unit: dust ? '㎍/㎥' : 'ppm',
-      from: peak,
+      from: ep.steps[0].value ?? peak, // 라이브는 알림에 기록된 값
       to: done ? valueAt(ep.end) : null,
-      minutes: done ? ep.end - ep.start : null,
+      minutes: done && (!ep.settled || ep.endKnown) ? ep.end - ep.start : null,
     };
   });
 }

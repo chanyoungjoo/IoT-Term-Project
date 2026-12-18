@@ -12,7 +12,7 @@ import { Bell, ChartColumn, Check, ChevronDown, ChevronRight } from 'lucide-reac
 import { PurifierIcon } from '../PurifierIcon';
 import { WindowIcon } from '../WindowCard';
 import { MaskIcon } from '../MaskIcon';
-import { useDataMode } from '../api';
+import { useDataMode, useHistory, useTrend } from '../api';
 import { LivePending } from '../LiveTabs';
 import { useAppState } from '../store';
 import { C, FONT } from '../theme';
@@ -21,7 +21,7 @@ import { T, Card, Header } from '../ui';
 import { FadeIn, PressScale } from '../motion';
 import { CountText } from '../textMotion';
 import {
-  buildEpisodes, buildPeriods, duration, getTrend, hm, minutesOver, CO2_LIMIT, PM_IN_LIMIT, PM_LIMIT,
+  buildEpisodes, buildPeriods, duration, getTrend, hm, liveDay, minutesOver, CO2_LIMIT, PM_IN_LIMIT, PM_LIMIT,
 } from '../history';
 
 // 동작 종류별 색과 아이콘
@@ -39,25 +39,37 @@ const PERIOD = { window: { fg: C.window, label: '창문 열림' }, purifier: { f
 const BELL = ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'];
 
 export default function Trend() {
-  // 라이브: 값을 저장하는 곳(DB)이 아직 없어 추세를 그릴 수 없다
-  if (useDataMode() === 'live') {
-    return <LivePending title="기록" icon={ChartColumn} heading="저장된 기록이 없어요"
-      desc="실제 센서의 하루 추세와 환기 기록은 저장 기능을 연결하면 여기에 쌓여요." />;
-  }
-  return <DemoTrend />;
+  return useDataMode() === 'live' ? <LiveTrend /> : <DemoTrend />;
 }
 
 function DemoTrend() {
+  const { roomId } = useAppState();
+  return <TrendView day={getTrend(roomId)} title="오늘의 공기 기록" />;
+}
+
+// 라이브: 서버에 저장된 최근 24시간 기록만 그린다. 없으면 더미 대신 안내
+function LiveTrend() {
+  const trend = useTrend();
+  const history = useHistory();
+  const day = liveDay(trend.data, history.data);
+  if (day.co2.length || day.pmIn.length || day.pm.length || day.events.length) return <TrendView day={day} title="최근 24시간 공기 기록" />;
+  const loading = !trend.data && !history.data && !trend.error && !history.error;
+  const failed = !trend.data && !history.data && (trend.error || history.error);
+  return <LivePending title="기록" icon={ChartColumn}
+    heading={loading ? '기록을 불러오고 있어요' : failed ? '기록을 불러오지 못했어요' : '저장된 기록이 없어요'}
+    desc={failed ? '서버에 다시 연결되면 보여요.' : '센서 값과 장치 동작이 쌓이면 하루 추세와 환기 기록이 여기에 보여요.'} />;
+}
+
+function TrendView({ day, title }) {
   const scrollRef = useScrollTop(); // 탭에 들어올 때 항상 맨 위부터
   const insets = useSafeAreaInsets();
-  const { roomId } = useAppState();
-  const day = getTrend(roomId);
   const periods = buildPeriods(day.events, day.end);
   const episodes = buildEpisodes(day.events, { co2At: day.co2At, pmInAt: day.pmInAt }).reverse(); // 최근 사건이 위로
   const alerts = day.events.filter((e) => e.kind === 'alert');
-  const co2Now = day.co2[day.co2.length - 1].v;
-  const pmInNow = day.pmIn[day.pmIn.length - 1].v;
-  const pmNow = day.pm[day.pm.length - 1].v;
+  // 라이브에서는 값이 없는 항목이 있을 수 있다 (그 그래프 장은 뺀다)
+  const co2Now = day.co2.at(-1)?.v;
+  const pmInNow = day.pmIn.at(-1)?.v;
+  const pmNow = day.pm.at(-1)?.v;
   const windows = periods.filter((p) => p.kind === 'window');
   const purifiers = periods.filter((p) => p.kind === 'purifier');
   const over = minutesOver(day.co2, CO2_LIMIT);
@@ -65,49 +77,50 @@ function DemoTrend() {
   return (
     <ScrollView ref={scrollRef} bounces={false} overScrollMode="never" style={{ backgroundColor: C.bg }} contentContainerStyle={[s.page, { paddingTop: insets.top }]}>
       <Header />
-      <T w={800} size={26} accessibilityRole="header" style={{ marginTop: 8 }}>오늘의 공기 기록</T>
+      <T w={800} size={26} accessibilityRole="header" style={{ marginTop: 8 }}>{title}</T>
 
       {/* 그래프 3장: 좌우로 넘겨 보기 */}
-      <FadeIn delay={60}>
+      {/* 추이 값이 하나도 없으면(예: 서버에 InfluxDB 토큰이 없음) 그래프 카드는 빼고 기록만 보여 준다 */}
+      {(day.co2.length > 0 || day.pmIn.length > 0 || day.pm.length > 0) && <FadeIn delay={60}>
         <ChartPager pages={[
-          {
+          day.co2.length > 0 && {
             key: 'co2', name: '실내 CO₂',
             head: <NowRow value={co2Now.toLocaleString()} unit="ppm" chip={co2Now >= CO2_LIMIT ? '기준 초과' : null} />,
             chart: (
               <TrendChart
-                id="co2" data={day.co2} start={day.start} end={day.end} min={400} max={1400} limit={CO2_LIMIT}
+                id="co2" data={day.co2} start={day.start} end={day.end} ticks={day.ticks} min={400} max={1400} limit={CO2_LIMIT}
                 color={C.primary} over={C.warn} height={160} periods={windows} alerts={alerts}
                 label={`실내 CO₂ 추세. 지금 ${co2Now}ppm, 오늘 기준 ${CO2_LIMIT} 초과 ${duration(over)}`}
               />
             ),
             legend: <><Swatch kind="window" /><View style={s.legendItem}><Bell size={12} color={C.warn} strokeWidth={2.4} /><T size={12} color={C.textSub}>환기 알림</T></View></>,
           },
-          {
+          day.pmIn.length > 0 && {
             key: 'pmIn', name: '실내 PM2.5',
             head: <NowRow value={pmInNow} unit="㎍/㎥" chip={pmInNow >= PM_IN_LIMIT ? '기준 초과' : null} />,
             chart: (
               <TrendChart
-                id="pmIn" data={day.pmIn} start={day.start} end={day.end} min={0} max={60} limit={PM_IN_LIMIT}
+                id="pmIn" data={day.pmIn} start={day.start} end={day.end} ticks={day.ticks} min={0} max={60} limit={PM_IN_LIMIT}
                 color={C.navy} over={C.bad} height={160} periods={purifiers}
                 label={`실내 PM2.5 추세. 지금 ${pmInNow}, 기준 ${PM_IN_LIMIT}`}
               />
             ),
             legend: <Swatch kind="purifier" />,
           },
-          {
+          day.pm.length > 0 && {
             key: 'pm', name: '실외 PM2.5',
             head: <NowRow value={pmNow} unit="㎍/㎥" chip={pmNow >= PM_LIMIT ? '나쁨' : null} />,
             chart: (
               <TrendChart
-                id="pm" data={day.pm} start={day.start} end={day.end} min={0} max={60} limit={PM_LIMIT}
+                id="pm" data={day.pm} start={day.start} end={day.end} ticks={day.ticks} min={0} max={60} limit={PM_LIMIT}
                 color="#8a94ad" over={C.bad} height={160}
                 label={`실외 PM2.5 추세. 지금 ${pmNow}, 나쁨 기준 ${PM_LIMIT}`}
               />
             ),
             legend: <T size={12} color={C.textSub}>바깥이 나쁘면 창문 대신 공기청정기를 써요</T>,
           },
-        ]} />
-      </FadeIn>
+        ].filter(Boolean)} />
+      </FadeIn>}
 
       {/* 사건 카드 */}
       <View style={[s.rowBetween, { marginTop: 22, marginBottom: 2 }]}>
@@ -234,7 +247,7 @@ function ChartPager({ pages }) {
 }
 
 // axis=false면 아래 시간 축을 숨김 (한 카드에 쌓을 때 맨 아래 그래프만 축 표시)
-function TrendChart({ id, data, start, end, min, max, limit, color, over, height, axis = true, periods = [], alerts = [], label }) {
+function TrendChart({ id, data, start, end, ticks: tickList, min, max, limit, color, over, height, axis = true, periods = [], alerts = [], label }) {
   const [W, setW] = useState(0);
   const hasPeriods = periods.length > 0;
   const P = { l: 34, r: 6, t: hasPeriods ? 22 : 10, b: axis ? 20 : 4 };
@@ -251,7 +264,7 @@ function TrendChart({ id, data, start, end, min, max, limit, color, over, height
   const line = data.map((p, i) => `${i ? 'L' : 'M'}${x(p.m).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' ');
   const area = `${line} L${x(end)} ${y(min)} L${x(start)} ${y(min)} Z`;
   const last = data[data.length - 1];
-  const ticks = [start, 660, 780, end].filter((m) => m >= start && m <= end);
+  const ticks = tickList ?? [start, 660, 780, end].filter((m) => m >= start && m <= end);
 
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height, marginTop: 6 }} accessible accessibilityLabel={label}>
@@ -325,9 +338,10 @@ function TrendChart({ id, data, start, end, min, max, limit, color, over, height
 function Episode({ ep, first }) {
   const [open, setOpen] = useState(false);
   const head = KIND[ep.steps[0].kind];
-  const result = ep.done
-    ? `${ep.metric} ${ep.from.toLocaleString()} → ${ep.to.toLocaleString()} ${ep.unit} · ${duration(ep.minutes)}`
-    : '대응 중';
+  // 라이브는 끝난 때의 값을 알 수 없어서 '최고' 값과 (알면) 걸린 시간만 보여 준다
+  const values = Number.isFinite(ep.to) ? `${ep.metric} ${ep.from.toLocaleString()} → ${ep.to.toLocaleString()} ${ep.unit}`
+    : Number.isFinite(ep.from) ? `${ep.metric} 최고 ${ep.from.toLocaleString()} ${ep.unit}` : '';
+  const result = ep.done ? [values, ep.minutes != null && duration(ep.minutes)].filter(Boolean).join(' · ') : '대응 중';
   return (
     <View style={!first && s.divider}>
       <PressScale

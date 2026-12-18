@@ -5,6 +5,8 @@
 // - POST /api/control: 공기청정기·창문 명령 (control.js)
 // - POST /api/automation: AirChat 예약 저장·실행 (automation.js)
 // - GET  /api/live   : 라이브 모드 값 (live.js, 형태는 shared/live.js)
+// - GET  /api/history: 제어 이력·알림 (history.js, ?days=1|7)
+// - GET  /api/trend  : 최근 24시간 센서 추이 (trend.js, io7의 InfluxDB를 읽기만 함)
 // HTTP는 Node 기본 http 모듈, 장치 값은 mqtt.js(io7 브로커 구독)로 받는다.
 import http from 'node:http';
 import { chat, MODEL } from './chat.js';
@@ -12,6 +14,8 @@ import { getOutdoor } from './outdoor.js';
 import { getLive, readRoomSensor } from './live.js';
 import { control } from './control.js';
 import { createAutomation } from './automation.js';
+import { createHistory } from './history.js';
+import { createTrend } from './trend.js';
 import { getLast, isFresh, publishCommand, startMqtt } from './mqtt.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -78,11 +82,23 @@ function deviceState(id) {
   const v = id === 'purifier' ? e?.d.power : e?.d.open;
   return { online: isFresh(e), value: v === 1 ? true : v === 0 ? false : null, at: e?.at ?? 0 };
 }
-// DB를 못 열어도 나머지 API는 계속 돈다 (예약만 503)
+// DB를 못 열어도 나머지 API는 계속 돈다 (예약·기록만 503)
+const DB_PATH = process.env.DB_PATH || 'airclass.db';
+let history = null;
+try {
+  history = createHistory({ path: DB_PATH });
+} catch (err) {
+  console.error('[history] DB를 열지 못했어요:', err.message);
+}
+// 센서 추이: io7이 InfluxDB에 저장한 값을 읽기 전용 토큰으로 읽는다. 없으면 추이만 503
+const trend = process.env.INFLUX_TOKEN
+  ? createTrend({ url: process.env.INFLUX_URL || 'http://host.docker.internal:8086', token: process.env.INFLUX_TOKEN })
+  : null;
 let automation = null;
 try {
   automation = createAutomation({
-    path: process.env.DB_PATH || 'airclass.db', device: deviceState, pm: () => readRoomSensor()?.pm25 ?? null, publish: publishCommand,
+    path: DB_PATH, device: deviceState, pm: () => readRoomSensor()?.pm25 ?? null, publish: publishCommand,
+    sent: (device, action) => history?.sent(device, action, 'schedule'),
   });
 } catch (err) {
   console.error('[automation] DB를 열지 못했어요:', err.message);
@@ -98,7 +114,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, {
         ok: true, model: MODEL, keySet: Boolean(process.env.ANTHROPIC_API_KEY),
         outdoorKeySet: Boolean(process.env.DATA_GO_KR_KEY),
-        dbSet: Boolean(automation),
+        dbSet: Boolean(automation && history),
+        trendSet: Boolean(trend),
         today: quota.count, dailyLimit: DAILY_LIMIT,
       });
     }
@@ -112,9 +129,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && pathname === '/api/control') {
-      const { status, body } = await control(await readJson(req), {
+      const input = await readJson(req);
+      const { status, body } = await control(input, {
         isOnline: (id) => isFresh(getLast(id)), publish: publishCommand,
       });
+      if (status === 200) history?.sent(input.device, input.action, 'user');
       return sendJson(res, status, body);
     }
 
@@ -122,6 +141,22 @@ const server = http.createServer(async (req, res) => {
       if (!automation) throw new HttpError(503, '예약 저장소를 열 수 없어요');
       const { status, body } = await automation.handle(await readJson(req));
       return sendJson(res, status, body);
+    }
+
+    if (req.method === 'GET' && pathname === '/api/history') {
+      if (!history) throw new HttpError(503, '기록 저장소를 열 수 없어요');
+      const days = new URL(req.url, 'http://localhost').searchParams.get('days') === '7' ? 7 : 1;
+      return sendJson(res, 200, { events: history.list(days) });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/trend') {
+      if (!trend) throw new HttpError(503, '추이 저장소(InfluxDB)가 설정되지 않았어요');
+      try {
+        return sendJson(res, 200, await trend.get());
+      } catch (err) {
+        console.error('[trend] InfluxDB 조회 실패:', err.message);
+        throw new HttpError(502, '추이를 불러오지 못했어요');
+      }
     }
 
     if (req.method === 'POST' && pathname === '/api/chat') {
@@ -144,7 +179,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-startMqtt(); // MQTT_URL이 없으면 건너뜀 (장치 값은 null)
+startMqtt(process.env, (dev, d) => history?.onStatus(dev, d)); // MQTT_URL이 없으면 건너뜀 (장치 값은 null)
 if (automation) setInterval(() => automation.tick().catch((err) => console.error('[automation] 실행 오류:', err.message)), 1000);
 
 server.listen(PORT, () => {

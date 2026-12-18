@@ -20,7 +20,7 @@
 // 화면 쪽 hook(useSyncExternalStore)은 각자의 api.js에 둔다.
 
 import * as d from './dummyData.js';
-import { judgeRoom, decide, pickOutdoorPm, outdoorStatus, recommendWindow } from './rules.js';
+import { judgeRoom, decide, pickOutdoorPm, outdoorStatus, recommendWindow, THRESHOLDS } from './rules.js';
 
 export const LIVE_URL = '/api/live';
 export const LIVE_POLL_MS = 5000; // 5초마다 받아 온다
@@ -206,4 +206,31 @@ export function createModeStore(initial = 'dummy') {
       return () => listeners.delete(listener);
     },
   };
+}
+
+// ─── 기록 (서버 SQLite: /api/history, io7 InfluxDB: /api/trend) ───
+// /api/history → { events: [{ id, at(ms), kind:'control'|'alert', device, action, by, metric, value, level, sim(0|1) }] } (새것부터)
+// /api/trend   → { stepMinutes, points: [{ t(ms), pm25, co2, outPm25, sim }] } (10분 평균, 오래된 것부터)
+export const HISTORY_URL = '/api/history';
+export const TREND_URL = '/api/trend';
+export const HISTORY_POLL_MS = 15000; // 기록은 자주 바뀌지 않아서 15초마다
+
+const DEVICE_NAMES = { purifier: '공기청정기', window: '창문', sim: '가상 센서' };
+const ACTION_NAMES = { on: '켜짐', off: '꺼짐', open: '열림', close: '닫힘', start: '시작', stop: '정지' };
+// user: 웹·앱 버튼, schedule: AirChat 예약, auto: 라파 Rule 엔진, device: 서버 명령 없이 창문이 움직임
+const BY_NAMES = { user: '버튼', schedule: '예약', auto: '자동', device: '현장' };
+
+// ms → 한국 시간 "오후 3:05"
+export const kstAt = (ms) => kstTime(new Date(ms).toISOString());
+
+// 제어 이력 한 줄: { device: '공기청정기', action: '켜짐', by: '자동' }
+export function controlText(e) {
+  return { device: DEVICE_NAMES[e.device] ?? e.device, action: ACTION_NAMES[e.action] ?? e.action, by: BY_NAMES[e.by] ?? e.by };
+}
+
+// 알림 한 줄: "PM2.5 38㎍/㎥ (기준 35)" / "CO₂ 1,012ppm (기준 1,000)"
+export function alertText(e) {
+  return e.metric === 'pm25'
+    ? `PM2.5 ${e.value}㎍/㎥ (기준 ${THRESHOLDS.indoorPm25Bad})`
+    : `CO₂ ${Math.round(e.value).toLocaleString('ko-KR')}ppm (기준 ${THRESHOLDS.co2High.toLocaleString('ko-KR')})`;
 }

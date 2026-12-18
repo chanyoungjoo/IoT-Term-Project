@@ -40,6 +40,9 @@ async function serveLive(page, body) {
   await page.route('**/api/live', (r) => r.fulfill({ json: typeof body === 'function' ? body() : body }))
   await page.route('**/api/health', (r) => r.fulfill({ json: { ok: true, keySet: false } }))
   await page.route('**/api/automation', (r) => r.fulfill({ json: { schedules: [] } }))
+  // 기록은 기본으로 비어 있다 (실제 서버에 처음 연결한 상태)
+  await page.route('**/api/history*', (r) => r.fulfill({ json: { events: [] } }))
+  await page.route('**/api/trend', (r) => r.fulfill({ json: { stepMinutes: 10, points: [] } }))
 }
 
 // 가짜 장치: /api/control에 온 요청을 모으고, board.power를 공기청정기 상태로 보고한다 (창문은 명령대로 바로 움직임)
@@ -100,6 +103,30 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(page.getByRole('heading', { name: '실내 미세먼지가 높아요' })).toBeVisible() // PM2.5 42 ≥ 35 → 규칙 1
     await expect(page.getByText('공기청정기가 꺼져 있어요.')).toBeVisible() // 꺼져 있는데 '정화하고 있어요'라고 하지 않는다
     await expect(page.getByRole('alert')).toHaveCount(0)
+  })
+
+  test('서버에 저장된 기록: 제어 이력·알림·추이를 실제 값으로 보여 준다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    const now = Date.now()
+    // 뒤에 등록한 route가 먼저 쓰인다
+    await page.route('**/api/history*', (r) => r.fulfill({ json: { events: [
+      { id: 3, at: now - 60_000, kind: 'control', device: 'purifier', action: 'on', by: 'auto', sim: 1 },
+      { id: 2, at: now - 61_000, kind: 'alert', metric: 'pm25', value: 38, level: 'bad', sim: 1 },
+      { id: 1, at: now - 600_000, kind: 'control', device: 'window', action: 'open', by: 'user', sim: 0 },
+    ] } }))
+    await page.route('**/api/trend', (r) => r.fulfill({ json: { stepMinutes: 10, points: [
+      { t: now - 3600_000, pm25: 12, co2: 700, outPm25: 20, sim: false },
+      { t: now - 600_000, pm25: 38, co2: 1100, outPm25: 22, sim: true },
+    ] } }))
+    await webLive(page)
+    const log = page.locator('.card', { hasText: '최근 제어 이력' })
+    await expect(log.getByRole('row')).toHaveCount(3) // 머리글 + 제어 2개 (알림은 빠짐)
+    await expect(log.getByRole('row').nth(1)).toContainText(/공기청정기 \(가상\)\s*켜짐\s*자동/)
+    await expect(log.getByRole('row').nth(2)).toContainText(/창문\s*열림\s*버튼/)
+    await expect(page.getByRole('img', { name: /오늘 실내·실외 PM2.5, 최근 값 실외 22㎍\/㎥, 실내 38㎍\/㎥/ })).toBeVisible()
+    await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '알림 이력' }).click()
+    await expect(page.locator('.stat', { hasText: '오늘 경고' })).toContainText('1')
+    await expect(page.getByRole('row', { name: /PM2.5 38㎍\/㎥ \(기준 35\)/ })).toContainText('가상 센서')
   })
 
   test('메뉴마다 실제 값만 보이고, 연결된 장치는 바로 조작할 수 있다', async ({ page }) => {
@@ -282,6 +309,54 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(page.getByRole('switch', { name: '공기청정기 전원' })).toBeEnabled()
     await page.getByRole('tab', { name: '기록' }).click()
     await expect(v('저장된 기록이 없어요')).toBeVisible()
+  })
+
+  test('기록 탭: 서버에 저장된 추이와 환기·공기청정 기록을 보여 준다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    const now = Date.now()
+    const min = 60_000
+    await page.route('**/api/history*', (r) => r.fulfill({ json: { events: [
+      { id: 4, at: now - 5 * min, kind: 'control', device: 'purifier', action: 'off', by: 'auto', sim: 0 },
+      { id: 3, at: now - 20 * min, kind: 'control', device: 'purifier', action: 'on', by: 'auto', sim: 0 },
+      { id: 2, at: now - 21 * min, kind: 'alert', metric: 'pm25', value: 38, level: 'bad', sim: 0 },
+      { id: 1, at: now - 30 * min, kind: 'control', device: 'sim', action: 'start', by: 'user', sim: 0 }, // 화면에는 안 나옴
+      // 창문을 닫지 않았는데 CO₂ 알림이 또 옴 → 앞 알림은 그 사이 기준 아래로 내려간 것 (뒤 사건을 삼키지 않는다)
+      { id: -1, at: now - 25 * min, kind: 'alert', metric: 'co2', value: 1020, level: 'warn', sim: 0 },
+      { id: -2, at: now - 50 * min, kind: 'alert', metric: 'co2', value: 1010, level: 'warn', sim: 0 },
+    ] } }))
+    await page.route('**/api/trend', (r) => r.fulfill({ json: { stepMinutes: 10, points: [
+      { t: now - 30 * min, pm25: 20, co2: 700, outPm25: null, sim: false },
+      { t: now - 20 * min, pm25: 38, co2: 720, outPm25: null, sim: false },
+      { t: now - 5 * min, pm25: 24, co2: 690, outPm25: null, sim: false },
+    ] } }))
+    await appLogin(page)
+    await page.getByRole('tab', { name: '기록' }).click()
+    const v = (t) => page.getByText(t, { exact: true }).filter({ visible: true }).first()
+    await expect(v('최근 24시간 공기 기록')).toBeVisible()
+    await expect(page.getByLabel(/실내 PM2.5 추세. 지금 24/).filter({ visible: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: /실내 미세먼지를 공기청정기로 해결. 실내 PM2.5 최고 38 ㎍\/㎥ · 1[56]분/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /기준 아래로 내려감. CO₂ 최고 1,010 ppm$/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^\d+:\d+ 대응 중/ })).toBeVisible() // 마지막 CO₂ 알림은 아직 진행 중
+    await expect(page.getByLabel(/실외 PM2.5 추세/)).toHaveCount(0) // 실외 값이 없으면 그 그래프는 뺀다
+  })
+
+  test('추이 저장소(InfluxDB)가 없어도 제어 이력·알림은 보인다', async ({ page, consoleErrors }) => {
+    await serveLive(page, () => payload())
+    const now = Date.now()
+    await page.route('**/api/history*', (r) => r.fulfill({ json: { events: [
+      { id: 2, at: now - 60_000, kind: 'control', device: 'purifier', action: 'on', by: 'auto', sim: 0 },
+      { id: 1, at: now - 61_000, kind: 'alert', metric: 'pm25', value: 38, level: 'bad', sim: 0 },
+    ] } }))
+    await page.route('**/api/trend', (r) => r.fulfill({ status: 503, json: { error: '추이 저장소(InfluxDB)가 설정되지 않았어요' } }))
+    await webLive(page)
+    await expect(page.getByText('추이를 불러오지 못했어요')).toBeVisible()
+    await expect(page.locator('.card', { hasText: '최근 제어 이력' }).getByRole('row')).toHaveCount(2)
+    await appLogin(page)
+    await page.getByRole('tab', { name: '기록' }).click()
+    await expect(page.getByRole('button', { name: /^\d+:\d+ 대응 중/ })).toBeVisible()
+    await expect(page.getByLabel(/추세\./)).toHaveCount(0)
+    // 브라우저가 503 응답을 콘솔 에러로 남긴다 (예상한 것). 다른 에러는 없어야 한다
+    expect(consoleErrors.splice(0).filter((e) => !e.includes('503'))).toEqual([])
   })
 
   test('AirChat: 실제 값만 보내고, 모르는 상태는 추측하지 않고, 확인 전에는 예약하지 않는다', async ({ page }) => {
