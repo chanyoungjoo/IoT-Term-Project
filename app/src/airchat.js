@@ -308,6 +308,7 @@ function eventsFor(ctx) {
 // 서버로 보낼 교실 상황 (숫자와 사실만, 판단은 서버 코드가 함)
 function toContext(ctx) {
   return {
+    live: ctx.live === true, // 실제 센서 모드면 서버가 저장된 제어 이력도 보고 답한다
     roomName: ctx.roomName,
     pm25: ctx.sensor.pm25,
     co2: ctx.sensor.co2,

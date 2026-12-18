@@ -393,7 +393,7 @@ test.describe('사용자 앱 (라이브)', () => {
     await expect(page.getByText('미니어처 교실 공기청정기').filter({ visible: true })).toBeVisible()
     await expect(page.getByRole('button', { name: '예약하기' })).toBeVisible()
     expect(ops).not.toContain('add')
-    expect(context).toMatchObject({ roomName: '미니어처 교실', pm25: 42, co2: 1234, purifierOn: null, timetable: '정보 없음', events: [], schedules: [], rules: [] })
+    expect(context).toMatchObject({ live: true, roomName: '미니어처 교실', pm25: 42, co2: 1234, purifierOn: null, timetable: '정보 없음', events: [], schedules: [], rules: [] })
   })
 
   test('AirChat: 창문 예약은 서버에 저장되고, 서버가 실행한 결과를 보여 준다', async ({ page }) => {

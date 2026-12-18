@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { THRESHOLDS } from '../../shared/rules.js';
-import { createHistory } from './history.js';
+import { createHistory, eventLog } from './history.js';
 
 function setup() {
   const w = { now: 1_000_000 };
@@ -74,4 +74,38 @@ test('기준값이 라파 Rule 엔진과 같다', () => {
   const py = readFileSync(new URL('../../rule_engine/app.py', import.meta.url), 'utf8');
   assert.match(py, new RegExp(`INDOOR_PM25 = \\(${THRESHOLDS.indoorPm25Bad}, ${THRESHOLDS.indoorPm25Clear}\\)`));
   assert.match(py, new RegExp(`CO2 = \\(${THRESHOLDS.co2High}, ${THRESHOLDS.co2Clear}\\)`));
+});
+
+test('AirChat 기록: 자동 제어의 이유를 그때 측정값으로 설명하고, 모르면 지어내지 않는다', () => {
+  const { h, later } = setup();
+  const step = (indoor, power) => { later(5000); h.onStatus('indoor', indoor); h.onStatus('purifier', { power }); };
+  step({ pm25: 20, co2: 600 }, 0);
+  step({ pm25: 41, co2: 600 }, 1); // 규칙 1
+  step({ pm25: 33, co2: 600 }, 1); // 30~34는 계속 켜 둔다
+  step({ pm25: 28, co2: 600 }, 0);
+  step({ pm25: 12, co2: 1240 }, 1); // 규칙 3
+  step({ pm25: 12, co2: 600 }, 0);
+  step({ pm25: 12, co2: 600 }, 1); // 측정값으로 설명되지 않음
+  later(60_000); h.onStatus('purifier', { power: 0 }); // 센서가 끊긴 뒤
+  h.sent('purifier', 'on', 'user'); h.onStatus('purifier', { power: 1 });
+  const text = eventLog(h.list(1), 'purifier', 1_000_000).map((r) => r.text);
+  assert.deepEqual(text, [
+    '켜짐: 자동 제어, 실내 PM2.5가 41㎍/㎥로 높아서 (35 이상이면 켜고 30 미만이면 끔)',
+    '꺼짐: 자동 제어, 실내 PM2.5가 28㎍/㎥로 30 미만이라서',
+    '켜짐: 자동 제어, CO₂가 1240ppm으로 높고 실외 공기가 나빠서',
+    '꺼짐: 자동 제어, 실내 PM2.5가 12㎍/㎥로 30 미만이라서',
+    '켜짐: 자동 제어, 이유가 된 측정값은 기록되지 않음',
+    '꺼짐: 자동 제어, 이유가 된 측정값은 기록되지 않음',
+    '켜짐: 사람이 웹·앱 버튼으로 조작',
+  ]);
+  assert.deepEqual(eventLog(h.list(1), 'window'), []);
+});
+
+test('AirChat 기록: 한국 시간으로 오늘·어제를 구분한다', () => {
+  const at = (s) => Date.parse(`2026-12-${s}+09:00`);
+  const row = (s) => ({ kind: 'control', device: 'window', action: 'open', by: 'rule', at: at(s), sim: 1 });
+  assert.deepEqual(eventLog([row('18T00:05'), row('17T23:50')], 'window', at('18T08:00')), [
+    { time: '어제 23:50', text: '열림: AirChat 반복 규칙 실행 (시연용 가상 센서 값)' },
+    { time: '오늘 00:05', text: '열림: AirChat 반복 규칙 실행 (시연용 가상 센서 값)' },
+  ]);
 });
