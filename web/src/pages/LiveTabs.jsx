@@ -1,10 +1,10 @@
 // 라이브 모드의 나머지 메뉴: 시연 모드와 같은 메뉴를 보여 주되, 실제로 받은 값만 쓴다.
-// 기록·알림처럼 저장하는 곳(DB)이 아직 없는 화면은 더미로 채우지 않고 안내만 보여 준다.
+// 값이나 기록이 없으면 더미로 채우지 않고 안내만 보여 준다.
 import { BellOff } from 'lucide-react'
 import { alertText, kstAt } from '../../../shared/live.js'
 import { Link } from 'react-router-dom'
 import { THRESHOLDS } from '@shared/rules.js'
-import { apiPmText, purifierText, windowText } from '../../../shared/live.js'
+import { purifierText, windowText } from '../../../shared/live.js'
 import { control, RULES, useControl, useHistory } from '../api.js'
 import { COLORS, fmt } from '../format.js'
 import LiveDeviceCards from '../LiveDeviceCards.jsx'
@@ -68,30 +68,29 @@ export function LiveDevices() {
     <LiveFrame emptyTitle="장치 제어">
       {({ sensor, outdoor, purifier, window: win, windowRec, virtual }) => (
         <>
-          <div className="stats-row stats-4">
+          <ul className="conn-row" aria-label="연결 상태">
             <Connection label="공기청정기" d={purifier} />
             <Connection label="창문" d={win} />
             <Connection label="실내 센서" d={sensor && { online: true }} virtual={virtual} />
             <Connection label="실외 센서" d={outdoor.sensor} virtual={virtual} />
-          </div>
-          <div className="dash-grid">
+          </ul>
+          <div className="device-pair"><LiveDeviceCards purifier={purifier} win={win} windowRec={windowRec} /></div>
+          <div className="live-split">
             <div className="col">
-              <div className="device-pair"><LiveDeviceCards purifier={purifier} win={win} windowRec={windowRec} /></div>
+              <VirtualSensor on={virtual} />
               <ControlLog />
             </div>
-            <div className="col">
-              <Card title="자동 제어 규칙">
-                <ul className="rule-list">
-                  {RULES.map((r) => (
-                    <li key={r.id}>
-                      <span className="rule-no">{r.id}</span>
-                      <div><strong>{r.title}</strong><span className="muted block">{r.desc}</span></div>
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-              <VirtualSensor on={virtual} />
-            </div>
+            <Card title="자동 제어 규칙">
+              <ul className="rule-list">
+                {RULES.map((r) => (
+                  <li key={r.id}>
+                    <span className="rule-no">{r.id}</span>
+                    <div><strong>{r.title}</strong><span className="muted block">{r.desc}</span></div>
+                  </li>
+                ))}
+              </ul>
+              <p className="hint">장치를 직접 조작하면 10분 동안 멈춰요.</p>
+            </Card>
           </div>
         </>
       )}
@@ -102,7 +101,7 @@ export function LiveDevices() {
 // 연결 상태 한 칸. d: { online } | null(아직 받은 적 없음)
 function Connection({ label, d, virtual }) {
   const [value, tone] = virtual ? ['가상 센서'] : !d ? ['미연결'] : d.online ? ['연결됨', 'ok'] : ['끊김', 'bad']
-  return <Stat label={label} value={value} tone={tone} />
+  return <li>{label}<b className={`dot-text ${tone ?? ''}`}>{value}</b></li>
 }
 
 // 센서가 고장 났을 때 쓰는 시연용 예비 수단: 라파가 센서 대신 값을 보낸다 (rule_engine/app.py)
@@ -111,7 +110,6 @@ function VirtualSensor({ on }) {
   const result = device === 'sim' && message
   return (
     <Card title="가상 센서 (시연용)">
-      <p className="muted" style={{ margin: '0 0 12px' }}>센서 대신 가상 값을 보내요. 바깥 공기가 좋을 때와 나쁠 때를 1분 40초 동안 차례로 보여 주기를 반복하고, 자동 제어는 실제로 움직여요.</p>
       <div className="btn-group" role="group" aria-label="가상 센서">
         <button type="button" className="btn" disabled={on || Boolean(pending)} onClick={() => control.send('sim', 'start')}>가상 센서 시작</button>
         <button type="button" className="btn" disabled={!on || Boolean(pending)} onClick={() => control.send('sim', 'stop')}>정지</button>
@@ -136,11 +134,11 @@ export function LiveAlerts() {
   const autoOn = data ? events.filter((e) => e.kind === 'control' && e.by === 'auto' && e.action === 'on' && dayText(e.at) === today).length : '-'
   return (
     <>
-      <div className="page-head"><div><h1 className="page-title">알림 이력</h1><p className="page-sub">최근 7일 · 실내 기준을 넘은 순간</p></div></div>
+      <div className="page-head"><div><h1 className="page-title">알림 이력</h1><p className="page-sub">최근 7일</p></div></div>
       <div className="stats-row stats-4">
         <Stat label="오늘 경고" value={count('bad')} tone={count('bad') ? 'bad' : undefined} sub={`PM2.5 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 이상`} />
         <Stat label="오늘 주의" value={count('warn')} tone={count('warn') ? 'warn' : undefined} sub={`CO₂ ${fmt(THRESHOLDS.co2High)}ppm 이상`} />
-        <Stat label="오늘 자동 가동" value={autoOn} sub="공기청정기가 자동으로 켜진 횟수" />
+        <Stat label="오늘 자동 가동" value={autoOn} sub="공기청정기" />
         <Stat label="7일 알림" value={data ? alerts.length : '-'} sub={alerts[0] ? `마지막 ${dayText(alerts[0].at)} ${kstAt(alerts[0].at)}` : '아직 없어요'} />
       </div>
       <Card title="기록">
@@ -175,16 +173,7 @@ export function LiveAlerts() {
 export function LiveSettings({ logout }) {
   return (
     <>
-      <LiveFrame emptyTitle="설정">
-        {({ outdoor, outPm, outSource }) => (
-          <Card title="실외 데이터">
-            <dl className="live-rows">
-              <div><dt>지금 쓰는 값</dt><dd>{outPm ?? '-'}㎍/㎥ · {{ sensor: '실외 센서', api: '공공 API', unknown: '받은 값 없음' }[outSource]}</dd></div>
-              <div><dt>공공 API</dt><dd>{apiPmText(outdoor.api)}</dd></div>
-            </dl>
-          </Card>
-        )}
-      </LiveFrame>
+      <div className="page-head"><h1 className="page-title">설정</h1></div>
       <div className="live-grid">
         <Card title="판단 기준값">
           <dl className="live-rows">
@@ -192,7 +181,6 @@ export function LiveSettings({ logout }) {
             <div><dt>실내 PM2.5 경고 기준</dt><dd>{THRESHOLDS.indoorPm25Bad}㎍/㎥</dd></div>
             <div><dt>실외 PM2.5 나쁨 기준</dt><dd>{THRESHOLDS.outdoorPm25Bad}㎍/㎥</dd></div>
           </dl>
-          <p className="muted" style={{ margin: '12px 0 0' }}>기준값 변경은 서버를 연결한 뒤에 열려요.</p>
         </Card>
         <AccountSection logout={logout} />
       </div>

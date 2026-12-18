@@ -487,7 +487,7 @@ export function AutomationsSheet({ visible, onClose, schedules, rules, onCancel,
             <View style={[s.itemIcon, { backgroundColor: C.warnBg }]}><ShieldCheck size={20} color={C.warnText} /></View>
             <View style={{ flex: 1, gap: 2 }}>
               <T w={800} size={15}>학교 기본 규칙이 항상 먼저예요</T>
-              <T size={12} color={C.textSub} style={{ lineHeight: 18 }}>실내 PM2.5 35↑ 청정기 켜기 같은 안전 기준은 행정실이 관리해요. 내가 만든 규칙은 이 기준을 넘을 수 없어요.</T>
+              <T size={12} color={C.textSub} style={{ lineHeight: 18 }}>공기가 나쁘면 청정기 끄기와 창문 열기는 건너뛰어요.</T>
             </View>
           </View>
         </ScrollView>

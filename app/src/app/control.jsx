@@ -65,22 +65,19 @@ function DemoControl() {
       </Card></FadeIn>
 
       <FadeIn delay={180}><Card style={{ marginTop: 12, paddingVertical: 4 }}>
-        <ToggleRow title="공기청정기 자동 제어" desc="실내 미세먼지에 따라 알아서 켜고 꺼요"
+        <ToggleRow title="공기청정기 자동 제어"
           value={p.mode === 'auto'} onChange={(on) => set({ mode: on ? 'auto' : 'manual' })} />
-        <ToggleRow title="창문 추천 알림" desc="열거나 닫을 때가 되면 알려 드려요. 실행은 직접 눌러서 해요"
+        <ToggleRow title="창문 추천 알림"
           value={p.windowNotify} onChange={(on) => set({ windowNotify: on })} last />
       </Card></FadeIn>
     </ScrollView>
   );
 }
 
-function ToggleRow({ title, desc, value, onChange, last }) {
+function ToggleRow({ title, value, onChange, last }) {
   return (
     <View style={[s.rowBetween, s.toggle, !last && s.divider]}>
-      <View style={{ flex: 1 }}>
-        <T w={700} size={16}>{title}</T>
-        <T size={13} color={C.textSub} style={{ lineHeight: 19 }} lineBreakStrategyIOS="hangul-word">{desc}</T>
-      </View>
+      <T w={700} size={16} style={{ flex: 1 }}>{title}</T>
       <Switch label={title} value={value} onValueChange={onChange} />
     </View>
   );

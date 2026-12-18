@@ -12,7 +12,7 @@ export default function LiveFrame({ emptyTitle, title, children }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">{v && title ? title(v) : emptyTitle}</h1>
-          <p className="page-sub">{v?.virtual ? '가상 센서값 (시연용)' : '실제 센서값'} · {live.ageText}</p>
+          <p className="page-sub">{v?.virtual && '가상 센서값 (시연용) · '}{live.ageText}</p>
         </div>
       </div>
 

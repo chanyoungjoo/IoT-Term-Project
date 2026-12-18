@@ -22,15 +22,15 @@ const accounts = [
 ];
 const fails = {}; // 아이디별 틀린 횟수 { [id]: { n, until } }
 
-// 학교 목록 (시연용 이름): AirClass 교실이 등록된 곳은 A초등학교뿐, 나머지는 검색 결과 예시
+// 학교 목록 (시연용 이름): AirClass 교실이 등록된 곳은 OO학교뿐, 나머지는 검색 결과 예시
 export const SCHOOLS = [
-  { id: 'sch-1', name: 'A초등학교', addr: '서울 예시구 학교로 12', ready: true },
+  { id: 'sch-1', name: 'OO학교', addr: '서울 예시구 학교로 12', ready: true },
   { id: 'sch-2', name: 'B초등학교', addr: '서울 예시구 학교로 34', ready: false },
   { id: 'sch-3', name: 'C중학교', addr: '서울 예시구 학교로 56', ready: false },
 ];
 export const schoolName = (id) => SCHOOLS.find((s) => s.id === id)?.name ?? '';
 
-// 검색어가 없으면 전체, 있으면 이름에 포함된 학교 (영문은 대소문자 구분 없이: 'a초' → A초등학교)
+// 검색어가 없으면 전체, 있으면 이름에 포함된 학교 (영문은 대소문자 구분 없이: 'oo' → OO학교)
 export function searchSchools(q) {
   const t = q.trim().toLowerCase();
   if (!t) return SCHOOLS;

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
+import { refreshUser } from './authApi.js'
 import { AuthContext, useAuth } from './useAuth.js'
 
 // 로그인한 관리자 정보를 앱 전체에 나눠 준다.
@@ -10,7 +11,7 @@ function readStored() {
   // 저장소를 못 쓰는 환경(사생활 보호 모드 등)에서도 화면은 동작해야 하므로 try/catch
   try {
     const raw = localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY)
-    return raw ? JSON.parse(raw) : null
+    return raw ? refreshUser(JSON.parse(raw)) : null
   } catch {
     return null
   }

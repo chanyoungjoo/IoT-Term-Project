@@ -59,14 +59,14 @@ export function TrendChart({ title, lines, limit, unit }) {
               tickFormatter={(t) => (now - t < HOUR ? '지금' : hourText(t))} tickLine={false} axisLine={false} tick={{ fill: COLORS.sub, fontSize: 12 }} />
             <YAxis domain={[0, top]} tickLine={false} axisLine={false} tick={{ fill: COLORS.sub, fontSize: 12 }} />
             {sims.map(([a, b]) => <ReferenceArea key={a} x1={a - 5 * 60_000} x2={b + 5 * 60_000} fill={COLORS.primaryLight} fillOpacity={0.25} />)}
-            <ReferenceLine y={limit} stroke={COLORS.bad} strokeDasharray="4 4" />
+            <ReferenceLine y={limit} stroke={COLORS.bad} strokeDasharray="4 4" label={{ value: `기준 ${limit.toLocaleString('ko-KR')}`, position: 'insideTopRight', fill: COLORS.bad, fontSize: 12 }} />
             {lines.map((l) => (
               <Line key={l.key} dataKey={l.key} name={l.name} stroke={l.color} strokeWidth={3} dot={false} connectNulls={false} isAnimationActive={!REDUCED} />
             ))}
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="muted chart-note">10분 평균 · 빨간 점선은 기준 {limit.toLocaleString('ko-KR')}{unit}{sims.length ? ' · 옅은 파란 구간은 가상 센서 값이 섞인 시간' : ''}</p>
+      {sims.length > 0 && <p className="muted chart-note">파란 구간은 가상 센서 값이에요.</p>}
     </Card>
   )
 }

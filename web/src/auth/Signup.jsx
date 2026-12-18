@@ -86,7 +86,7 @@ function StepAccount({ form, set, prev, next }) {
   return (
     <>
       <div className="field-pair">
-        <Field label="이름" placeholder="예: 김민수" value={form.name} autoComplete="name" onChange={(e) => set({ name: e.target.value })} />
+        <Field label="이름" placeholder="예: admin" value={form.name} autoComplete="name" onChange={(e) => set({ name: e.target.value })} />
         <div className="field">
           <label htmlFor="role">직책</label>
           <select id="role" className="select" value={form.role} onChange={(e) => set({ role: e.target.value })}>

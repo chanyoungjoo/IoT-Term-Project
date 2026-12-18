@@ -98,24 +98,11 @@ export function windowText(w) {
 const RAIN_TYPES = { 0: '강수 없음', 1: '비', 2: '비/눈', 3: '눈', 5: '빗방울', 6: '빗방울눈날림', 7: '눈날림' };
 export const rainText = (code) => RAIN_TYPES[code] ?? '강수 정보 없음';
 
-// 날씨 한 줄: "기온 3.7°C · 습도 92% · 비"
-export function weatherText(w) {
-  if (!w) return '날씨 정보 없음';
-  return `기온 ${w.temperature ?? '-'}°C · 습도 ${w.humidity ?? '-'}% · ${rainText(w.rainType)}`;
-}
-
 // UTC ISO 문자열 → 한국 시간 "오후 3:00". 값이 없거나 이상하면 null
 export function kstTime(iso) {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return null;
   return new Date(t).toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: 'numeric', minute: '2-digit' });
-}
-
-// 공공 API 실외값 한 줄: "27㎍/㎥ · ○○동 측정소" / Flag가 있으면 "측정 중단: 통신장애 · …"
-export function apiPmText(api) {
-  if (!api) return '없음';
-  const value = api.pm25Flag ? `측정 중단: ${api.pm25Flag}` : `${api.pm25 ?? '-'}㎍/㎥`;
-  return `${value} · ${api.station}`;
 }
 
 // 마지막 수신 시각 → "방금 받았어요" / "마지막 수신 3분 전"

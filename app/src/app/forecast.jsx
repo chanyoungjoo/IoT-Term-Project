@@ -117,7 +117,6 @@ function TrendView({ day, title }) {
                 label={`실외 PM2.5 추세. 지금 ${pmNow}, 나쁨 기준 ${PM_LIMIT}`}
               />
             ),
-            legend: <T size={12} color={C.textSub}>바깥이 나쁘면 창문 대신 공기청정기를 써요</T>,
           },
         ].filter(Boolean)} />
       </FadeIn>}

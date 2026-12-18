@@ -1,7 +1,7 @@
 // 실행: node src/live.test.js — 라이브 모드 약속(응답 형태, 더미와 같은 형태, 더미로 채우지 않기) 확인
 import assert from 'node:assert/strict'
 import * as d from '../../shared/dummyData.js'
-import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore, rainText, weatherText, apiPmText, kstTime, controlText, alertText, kstAt, outdoorSourceText } from '../../shared/live.js'
+import { isLivePayload, sampleLive, liveView, liveAgeText, liveFreshness, createLiveStore, createModeStore, rainText, kstTime, controlText, alertText, kstAt, outdoorSourceText } from '../../shared/live.js'
 import { getSnapshot } from './api.js'
 
 // 1) 더미로 만든 견본이 라이브 응답 형태를 통과한다 = 더미와 라이브의 형태가 같다
@@ -63,14 +63,10 @@ assert.equal(pv.decision.rule, 1) // 공기청정기 가동
 assert.equal(liveView(pmOnly(12)).judge.level, 'ok') // CO₂ 값이 없으면 CO₂ 규칙은 쉰다
 assert.equal(liveView(pmOnly(12)).windowRec, null) // CO₂를 모르면 창문 열기 추천도 하지 않는다
 
-// 3-3) 표시용 글자: 강수형태, 날씨 한 줄, 측정 중단 Flag, 한국 시간
+// 3-3) 표시용 글자: 강수형태, 한국 시간
 assert.equal(rainText(0), '강수 없음')
 assert.equal(rainText(6), '빗방울눈날림')
 assert.equal(rainText(null), '강수 정보 없음')
-assert.equal(weatherText({ temperature: 3.7, humidity: 92, rainType: 1 }), '기온 3.7°C · 습도 92% · 비')
-assert.equal(weatherText(null), '날씨 정보 없음')
-assert.equal(apiPmText({ pm25: null, pm25Flag: '통신장애', station: '종로구' }), '측정 중단: 통신장애 · 종로구')
-assert.equal(apiPmText({ pm25: 12, pm25Flag: null, station: '종로구' }), '12㎍/㎥ · 종로구')
 assert.equal(kstTime('2026-12-10T06:00:00.000Z'), '오후 3:00') // UTC 06시 = KST 15시
 assert.equal(kstTime(null), null)
 
