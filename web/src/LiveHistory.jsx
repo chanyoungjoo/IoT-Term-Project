@@ -1,5 +1,5 @@
 // 라이브 모드의 추이·제어 이력. 서버가 저장한 실제 기록만 보여 주고, 없으면 안내 문구 (더미로 채우지 않음).
-// 추이: io7 InfluxDB(/api/trend), 제어 이력: 서버 SQLite(/api/history)
+// 추이(/api/trend)·제어 이력(/api/history) 모두 서버 SQLite
 import { CartesianGrid, Line, LineChart, ReferenceArea, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts'
 import { controlText, kstAt } from '../../shared/live.js'
 import { useHistory, useTrend } from './api.js'
@@ -39,7 +39,7 @@ export function TrendChart({ title, lines, limit, unit }) {
     return (
       <Card title={title} extra={legend}>
         {!data && error
-          ? <Empty title="추이를 불러오지 못했어요">서버나 기록 저장소(InfluxDB)에 연결되면 다시 보여요.</Empty>
+          ? <Empty title="추이를 불러오지 못했어요">서버에 다시 연결되면 보여요.</Empty>
           : <Empty title="아직 저장된 기록이 없어요">센서 값이 쌓이면 10분 평균으로 그려져요.</Empty>}
       </Card>
     )

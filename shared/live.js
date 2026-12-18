@@ -208,7 +208,7 @@ export function createModeStore(initial = 'dummy') {
   };
 }
 
-// ─── 기록 (서버 SQLite: /api/history, io7 InfluxDB: /api/trend) ───
+// ─── 기록 (서버 SQLite: /api/history 제어 이력·알림, /api/trend 센서 추이) ───
 // /api/history → { events: [{ id, at(ms), kind:'control'|'alert', device, action, by, metric, value, level, sim(0|1) }] } (새것부터)
 // /api/trend   → { stepMinutes, points: [{ t(ms), pm25, co2, outPm25, sim }] } (10분 평균, 오래된 것부터)
 export const HISTORY_URL = '/api/history';

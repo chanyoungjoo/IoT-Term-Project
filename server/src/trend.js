@@ -1,67 +1,53 @@
-// GET /api/trend : 최근 24시간 센서 추이. io7이 InfluxDB에 저장한 값을 읽기만 한다 (쓰기는 io7 API 서버가 함).
-// io7 저장 형식: bucket01 / measurement alldevices / tag device / 숫자 필드 (io7-api-server dynsec/event_shadow.py)
-// 10분 평균으로 줄여서 돌려준다. 가상 센서 값(sim)이 하나라도 섞인 구간은 sim: true로 표시한다.
-// shortcut: 가상 센서가 켜진 동안 io7은 진짜 값도 같이 저장해서, 그 구간의 평균은 둘이 섞일 수 있다. 화면은 그 구간을 '가상'으로 표시해 구분한다
-const STEP_MIN = 10;
-const HOURS = 24;
-const CACHE_MS = 30_000; // 화면 여러 개가 불러도 InfluxDB에는 30초에 한 번만 묻는다
+// GET /api/trend : 최근 24시간 센서 추이 (예약·이력과 같은 SQLite 파일).
+// 서버가 MQTT로 받는 실내(indoor)·실외(outdoorpm) 값을 장치마다 1분에 한 번 적어 두고, 10분 평균으로 돌려준다.
+// 가상 센서가 켜진 동안은 mqtt.js가 진짜 값을 버리므로 가상 값만 쌓인다 (sim=1로 표시).
+// 서버가 꺼져 있던 동안은 기록이 비고, 그 구간은 그래프에 점이 없다 (지어내지 않음).
+import { DatabaseSync } from 'node:sqlite';
 
-const QUERY = `from(bucket: "BUCKET")
-  |> range(start: -${HOURS}h)
-  |> filter(fn: (r) => r._measurement == "alldevices" and (r.device == "indoor" or r.device == "outdoorpm"))
-  |> filter(fn: (r) => r._field == "pm25" or r._field == "co2" or r._field == "sim")
-  |> aggregateWindow(every: ${STEP_MIN}m, fn: mean, createEmpty: false)
-  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")`;
+const MIN = 60_000;
+const STEP = 10 * MIN; // 돌려줄 때 묶는 간격
+const KEEP = 7 * 24 * 60 * MIN;
+const DEVICES = ['indoor', 'outdoorpm'];
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-// InfluxDB의 annotated CSV → [{ 열 이름: 값 }] (표마다 머리글 줄이 다시 나온다)
-export function parseCsv(text) {
-  const rows = [];
-  let head = null;
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.trim()) { head = null; continue; }
-    const cells = line.split(',');
-    if (!head) { head = cells; continue; }
-    rows.push(Object.fromEntries(head.map((h, i) => [h, cells[i]])));
-  }
-  return rows;
-}
+export function createTrend({ path, now = Date.now }) {
+  const db = new DatabaseSync(path);
+  db.exec(`CREATE TABLE IF NOT EXISTS samples (
+    at INTEGER NOT NULL, device TEXT NOT NULL, pm25 REAL, co2 REAL, sim INTEGER NOT NULL DEFAULT 0)`);
+  db.exec('CREATE INDEX IF NOT EXISTS samples_at ON samples (at)');
+  const insert = db.prepare('INSERT INTO samples (at, device, pm25, co2, sim) VALUES (?, ?, ?, ?, ?)');
+  const prune = db.prepare('DELETE FROM samples WHERE at < ?');
+  const query = db.prepare(`SELECT (at / ${STEP}) * ${STEP} AS t, device, AVG(pm25) AS pm25, AVG(co2) AS co2, MAX(sim) AS sim
+    FROM samples WHERE at > ? GROUP BY t, device ORDER BY t`);
+  const lastAt = new Map(); // 장치 → 마지막으로 적은 시각
 
-const num = (v) => (v === undefined || v === '' ? null : Number(v));
-
-// 장치별 줄 → 시각별 점 { t(ms), pm25, co2, outPm25, sim }
-export function toPoints(rows) {
-  const byTime = new Map();
-  for (const r of rows) {
-    const t = Date.parse(r._time);
-    if (!Number.isFinite(t)) continue;
-    const p = byTime.get(t) ?? { t, pm25: null, co2: null, outPm25: null, sim: false };
-    if (r.device === 'indoor') {
-      p.pm25 = num(r.pm25);
-      p.co2 = num(r.co2);
-      p.sim = num(r.sim) > 0;
-    } else if (r.device === 'outdoorpm') p.outPm25 = num(r.pm25);
-    byTime.set(t, p);
-  }
-  const round = (v) => (v == null ? null : Math.round(v));
-  return [...byTime.values()].sort((a, b) => a.t - b.t).map((p) => ({ ...p, pm25: round(p.pm25), co2: round(p.co2), outPm25: round(p.outPm25) }));
-}
-
-export function createTrend({ url, token, org = 'io7org', bucket = 'bucket01', fetchFn = globalThis.fetch, now = Date.now }) {
-  let cache = null; // { at, body }
   return {
-    // return { points, stepMinutes }. InfluxDB가 응답하지 않으면 throw
-    async get() {
-      if (cache && now() - cache.at < CACHE_MS) return cache.body;
-      const res = await fetchFn(`${url.replace(/\/$/, '')}/api/v2/query?org=${encodeURIComponent(org)}`, {
-        method: 'POST',
-        headers: { Authorization: `Token ${token}`, Accept: 'application/csv', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'flux', query: QUERY.replace('BUCKET', bucket) }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!res.ok) throw new Error(`InfluxDB HTTP ${res.status}`);
-      const body = { points: toPoints(parseCsv(await res.text())), stepMinutes: STEP_MIN };
-      cache = { at: now(), body };
-      return body;
+    // mqtt.js가 status 이벤트를 받을 때마다 부른다 (d = 페이로드의 d)
+    onStatus(device, d) {
+      if (!DEVICES.includes(device)) return;
+      const pm25 = num(d.pm25);
+      const co2 = device === 'indoor' ? num(d.co2) : null;
+      if (pm25 == null && co2 == null) return; // 가상 센서 끝 알림({sim:0}) 등 값 없는 메시지
+      const t = now();
+      if (t - (lastAt.get(device) ?? -Infinity) < MIN) return;
+      lastAt.set(device, t);
+      insert.run(t, device, pm25, co2, d.sim === 1 ? 1 : 0);
+      prune.run(t - KEEP);
     },
+
+    // { points: [{ t(ms), pm25, co2, outPm25, sim }], stepMinutes } — 오래된 것부터
+    get() {
+      const byT = new Map();
+      const round = (v) => (v == null ? null : Math.round(v));
+      for (const r of query.all(now() - 24 * 60 * MIN)) {
+        const p = byT.get(r.t) ?? { t: r.t, pm25: null, co2: null, outPm25: null, sim: false };
+        if (r.device === 'indoor') Object.assign(p, { pm25: round(r.pm25), co2: round(r.co2) });
+        else p.outPm25 = round(r.pm25);
+        p.sim ||= r.sim === 1;
+        byT.set(r.t, p);
+      }
+      return { points: [...byT.values()], stepMinutes: STEP / MIN };
+    },
+    close: () => db.close(),
   };
 }

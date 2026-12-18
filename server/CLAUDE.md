@@ -11,8 +11,8 @@ Node 22.13 이상, 기본 `http` 모듈 + `@anthropic-ai/sdk` + `mqtt`(io7 브�
 - 수동 제어 명령을 보낼 때는 `MQTT.md`에 있는 장치·동작만 허용하고, `by: "user"`를 넣는다. 비밀번호 확인은 없다 (`src/control.js`, 검사: `node --test src/control.test.js`).
 - 엔드포인트: `GET /api/health`, `POST /api/chat`, `POST /api/control`, `POST /api/automation`, `GET /api/history`, `GET /api/trend`. 응답 모양(`{ text, proposal, lookedUpLog, usage, model }`)을 바꾸면 앱의 `app/src/airchat.js`(`fromServer`)도 같이 맞춘다.
 - `POST /api/automation`: `src/automation.js`. 예약을 SQLite(`node:sqlite`, 파일은 `DB_PATH`)에 저장하고 1초마다 실행한다. 창문은 사람이 시각을 정한 예약만 실행하고, 조건 규칙으로는 움직이지 않는다. 검사: `node --test src/automation.test.js`
-- `GET /api/history`: `src/history.js`. 장치 상태가 실제로 바뀐 순간(제어 이력)과 실내 기준 초과(알림)를 예약과 같은 SQLite에 남긴다. 누가 했는지는 서버가 보낸 명령과 맞춰 본다. 센서 추이는 io7의 InfluxDB가 맡으므로 여기 저장하지 않는다. 검사: `node --test src/history.test.js`
-- `GET /api/trend`: `src/trend.js`. io7이 InfluxDB에 저장한 센서값을 **읽기 전용 토큰**(`INFLUX_TOKEN`)으로 읽어 10분 평균으로 돌려준다. 서버가 InfluxDB에 쓰지 않는다. 검사: `node --test src/trend.test.js`
+- `GET /api/history`: `src/history.js`. 장치 상태가 실제로 바뀐 순간(제어 이력)과 실내 기준 초과(알림)를 예약과 같은 SQLite에 남긴다. 누가 했는지는 서버가 보낸 명령과 맞춰 본다. 센서 추이는 `trend.js`가 같은 파일에 둔다. 검사: `node --test src/history.test.js`
+- `GET /api/trend`: `src/trend.js`. MQTT로 받은 실내·실외 센서값을 장치마다 1분에 한 번 같은 SQLite에 적고(7일 보관), 10분 평균으로 돌려준다. io7의 InfluxDB는 읽지 않는다 (토큰·설정 의존을 없애려고). 검사: `node --test src/trend.test.js`
 - 도구는 `propose_schedule`, `propose_rule`(제안만), `get_event_log`(조회). **장치를 직접 제어하는 도구는 만들지 않는다.**
 - 공기 등급(좋음·나쁨)은 LLM이 아니라 코드가 판단해 프롬프트에 넣는다. 기준값은 `shared/rules.js`의 `THRESHOLDS`를 쓴다.
 - 비용 안전장치(메시지 300자, 본문 32KB, `DAILY_LIMIT`, 도구 왕복 3회, 대화 기록 8개, 응답 대기 25초)를 줄이거나 없애지 않는다.
