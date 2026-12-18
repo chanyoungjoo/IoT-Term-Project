@@ -1,4 +1,4 @@
-// GET /api/live : 웹·앱 라이브 모드가 5초마다 받아 가는 값. 형태는 shared/live.js 상단 주석을 따른다.
+// GET /api/live : 웹·앱 라이브 모드가 1초마다 받아 가는 값. 형태는 shared/live.js 상단 주석을 따른다.
 // 실외 공공 API는 outdoor.js 캐시, 장치 값은 mqtt.js가 기억한 마지막 값을 MQTT.md 7번 매핑대로 바꿔서 쓴다.
 import { getOutdoor } from './outdoor.js';
 import { getLast, isFresh } from './mqtt.js';
@@ -39,7 +39,7 @@ export function readWindow(now = Date.now()) {
 }
 
 export async function getLive(now = Date.now()) {
-  const { api, weather } = await getOutdoor(); // 캐시를 쓰므로 5초마다 불려도 공공 API는 캐시 시간에 한 번만 호출
+  const { api, weather } = await getOutdoor(); // 캐시를 쓰므로 1초마다 불려도 공공 API는 캐시 시간에 한 번만 호출
   return {
     room: { ...ROOM, sensor: readRoomSensor(now) },
     outdoor: { sensor: readOutdoorSensor(now), api, weather },

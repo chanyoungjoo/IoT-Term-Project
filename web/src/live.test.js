@@ -95,6 +95,13 @@ fetchFn = reply(null, false)
 await store.poll()
 assert.equal(store.getState().data.room.id, '2-2') // 실패해도 마지막 값 유지
 assert.equal(store.getState().error, 'HTTP 500')
+// 느린 망: 앞 요청이 끝나기 전에는 새로 보내지 않고, 끝나면 다시 보낸다
+let calls = 0
+fetchFn = (...a) => { calls += 1; return reply(sample)(...a) }
+await Promise.all([store.poll(), store.poll()])
+assert.equal(calls, 1)
+await store.poll()
+assert.equal(calls, 2)
 
 // 6) 데이터 모드 저장소: 처음 값은 환경변수, 버튼으로 전환, 이상한 값은 무시
 const m = createModeStore('live')
