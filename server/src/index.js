@@ -3,7 +3,7 @@
 // - GET  /api/health : 상태 확인 (키 설정 여부, 오늘 사용량)
 // - GET  /api/outdoor: 실외 공기·날씨 (공공 API, outdoor.js)
 // - POST /api/control: 공기청정기·창문 명령 (control.js)
-// - POST /api/automation: AirChat 예약 저장·실행 (automation.js)
+// - POST /api/automation: AirChat 예약·반복 규칙 저장·실행 (automation.js)
 // - GET  /api/live   : 라이브 모드 값 (live.js, 형태는 shared/live.js)
 // - GET  /api/history: 제어 이력·알림 (history.js, ?days=1|7)
 // - GET  /api/trend  : 최근 24시간 센서 추이 (trend.js, 같은 SQLite에 1분마다 저장)
@@ -11,7 +11,8 @@
 import http from 'node:http';
 import { chat, MODEL } from './chat.js';
 import { getOutdoor } from './outdoor.js';
-import { getLive, readRoomSensor } from './live.js';
+import { getLive, readOutdoorSensor, readRoomSensor } from './live.js';
+import { outdoorStatus, pickOutdoorPm } from '../../shared/rules.js';
 import { control } from './control.js';
 import { createAutomation } from './automation.js';
 import { createHistory } from './history.js';
@@ -100,7 +101,12 @@ let automation = null;
 try {
   automation = createAutomation({
     path: DB_PATH, device: deviceState, pm: () => readRoomSensor()?.pm25 ?? null, publish: publishCommand,
-    sent: (device, action) => history?.sent(device, action, 'schedule'),
+    // 창문 열기 전 실외 공기 확인: 화면과 같은 규칙(실외 센서 → 공공 API)으로 고른다
+    outdoor: async () => {
+      const { api, weather } = await getOutdoor();
+      return outdoorStatus(pickOutdoorPm({ sensor: readOutdoorSensor(), api, weather }).pm25);
+    },
+    sent: (device, action, by) => history?.sent(device, action, by),
   });
 } catch (err) {
   console.error('[automation] DB를 열지 못했어요:', err.message);
@@ -135,7 +141,10 @@ const server = http.createServer(async (req, res) => {
       const { status, body } = await control(input, {
         isOnline: (id) => isFresh(getLast(id)), publish: publishCommand,
       });
-      if (status === 200) history?.sent(input.device, input.action, 'user');
+      if (status === 200) {
+        history?.sent(input.device, input.action, 'user');
+        automation?.manual(input.device); // 사람이 방금 누른 장치는 반복 규칙이 10분 동안 건너뜀
+      }
       return sendJson(res, status, body);
     }
 

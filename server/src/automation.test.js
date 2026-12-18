@@ -8,9 +8,9 @@ import { createAutomation } from './automation.js';
 
 const MIN = 60_000;
 function setup(over = {}) {
-  const w = { now: 1_000_000, pm: 12, online: true, value: false, at: 0, sent: [], ...over };
+  const w = { now: 1_000_000, pm: 12, online: true, value: false, at: 0, outdoor: 'good', sent: [], ...over };
   const a = createAutomation({
-    path: w.path ?? ':memory:', now: () => w.now, pm: () => w.pm,
+    path: w.path ?? ':memory:', now: () => w.now, pm: () => w.pm, outdoor: async () => w.outdoor,
     device: () => ({ online: w.online, value: w.value, at: w.at }),
     publish: async (t, p) => { if (w.broken) throw new Error('offline'); w.sent.push([t, JSON.parse(p).d]); },
   });
@@ -105,4 +105,79 @@ test('잘못된 요청은 저장하지 않는다', async () => {
   assert.equal((await ask({ op: 'list' })).body.schedules.length, 0);
   for (let i = 0; i < 20; i += 1) await add('purifier', 'on');
   assert.equal((await add('purifier', 'on')).status, 409);
+});
+
+// ── 반복 규칙 ─────────────────────────────────
+const kst = (day, h, m) => Date.UTC(2026, 11, day, h - 9, m); // 2026-12-18은 금요일
+const rule = (ask, over = {}) => ask({ op: 'rule_add', name: '하교 후 절전', device: 'purifier', action: 'off', days: 'weekdays', time: '16:30', quote: '평일 4시 반에 꺼줘', ...over });
+const ruleRow = async (ask) => (await ask({ op: 'list' })).body.rules[0];
+
+test('반복 규칙: 평일 그 시각에 하루 한 번, 주말은 쉬고, 장치 보고로 완료', async () => {
+  const { w, a, ask } = setup({ now: kst(18, 16, 0), value: true });
+  assert.equal((await rule(ask)).status, 200);
+  w.now = kst(18, 16, 29); await a.tick();
+  assert.equal(w.sent.length, 0);
+  w.now = kst(18, 16, 30); await a.tick(); await a.tick();
+  assert.deepEqual(w.sent, [['iot3/purifier/cmd/purifier/fmt/json', { purifier: 'off', by: 'user' }]]);
+  w.now += 2000; w.value = false; w.at = w.now; await a.tick();
+  assert.equal((await ruleRow(ask)).lastStatus, 'done');
+  w.value = true;
+  w.now = kst(19, 16, 30); await a.tick(); // 토요일
+  w.now = kst(20, 16, 31); await a.tick(); // 일요일
+  assert.equal(w.sent.length, 1);
+  w.now = kst(21, 16, 32); await a.tick(); // 월요일, 5분 안이면 늦어도 실행
+  assert.equal(w.sent.length, 2);
+});
+
+test('반복 규칙: 만들 때 이미 지난 시각이면 오늘은 실행하지 않고, 5분 넘게 늦으면 건너뛴다', async () => {
+  const { w, a, ask } = setup({ now: kst(18, 16, 31), value: true });
+  await rule(ask, { days: 'daily' });
+  await a.tick();
+  w.now = kst(19, 16, 36); await a.tick(); // 서버가 꺼져 있다가 6분 늦게 켜짐
+  assert.equal(w.sent.length, 0);
+  w.now = kst(20, 16, 30); await a.tick();
+  assert.equal(w.sent.length, 1);
+});
+
+test('반복 규칙 우선순위: 안전 → 방금 누른 버튼 → 규칙, 이미 그 상태면 보내지 않는다', async () => {
+  for (const [over, ruleOver, reason, status] of [
+    [{ pm: 40, value: true }, {}, /PM2.5가 40/, 'skipped'],
+    [{ outdoor: 'bad' }, { device: 'window', action: 'open' }, /실외 공기가 나빠서/, 'skipped'],
+    [{ outdoor: 'unknown' }, { device: 'window', action: 'open' }, /알 수 없어서/, 'skipped'],
+    [{ value: true, manual: true }, {}, /직접 조작/, 'skipped'],
+    [{ value: false }, {}, /이미 그 상태/, 'done'],
+  ]) {
+    const { w, a, ask } = setup({ now: kst(18, 16, 0), ...over });
+    await rule(ask, ruleOver);
+    w.now = kst(18, 16, 25);
+    if (over.manual) a.manual('purifier'); // 5분 전에 버튼으로 조작
+    w.now = kst(18, 16, 30); await a.tick();
+    const r = await ruleRow(ask);
+    assert.deepEqual([w.sent.length, r.lastStatus], [0, status]);
+    assert.match(r.lastReason, reason);
+  }
+});
+
+test('반복 규칙: 꺼 두면 실행하지 않고, 같은 이름은 고친 규칙으로 바뀌고, 잘못된 요청은 거절', async () => {
+  const { w, a, ask } = setup({ now: kst(18, 16, 0), value: true });
+  const { id } = (await rule(ask)).body;
+  assert.equal((await ask({ op: 'rule_toggle', id, enabled: false })).status, 200);
+  w.now = kst(18, 16, 30); await a.tick();
+  assert.equal(w.sent.length, 0);
+  await rule(ask, { time: '17:00' });
+  const { rules } = (await ask({ op: 'list' })).body;
+  assert.deepEqual(rules.map((r) => [r.time, r.enabled]), [['17:00', true]]);
+  for (const bad of [{ days: 'weekend' }, { time: '4:30' }, { time: '24:00' }, { action: 'open' }, { name: ' ' }]) {
+    assert.equal((await rule(ask, bad)).status, 400);
+  }
+  assert.equal((await ask({ op: 'rule_toggle', id: 999, enabled: true })).status, 409);
+  assert.equal((await ask({ op: 'rule_delete', id: rules[0].id })).status, 200);
+  assert.equal((await ask({ op: 'list' })).body.rules.length, 0);
+});
+
+test('창문 열기 예약도 실외 공기가 나쁘거나 모르면 열지 않는다', async () => {
+  const { w, a, add, one } = setup({ outdoor: 'unknown' });
+  await add('window', 'open');
+  w.now += 10 * MIN; await a.tick();
+  assert.deepEqual([w.sent.length, (await one()).status], [0, 'skipped']);
 });

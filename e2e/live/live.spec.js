@@ -421,6 +421,37 @@ test.describe('사용자 앱 (라이브)', () => {
     expect(ops).toEqual(['add']) // 실행은 서버가 한다. 앱은 명령을 따로 보내지 않는다
   })
 
+  test('AirChat: 반복 규칙은 확인해야 서버에 저장되고, 서버가 실행한 결과를 보여 준다', async ({ page }) => {
+    await serveLive(page, () => payload())
+    const ops = []
+    let rule = null
+    await page.route('**/api/automation', (r) => {
+      const { op, ...b } = r.request().postDataJSON()
+      if (op !== 'list') ops.push({ op, ...b })
+      if (op === 'rule_delete') rule = null
+      else if (op === 'rule_add') rule = { id: 3, name: b.name, device: b.device, action: b.action, days: b.days, time: b.time, quote: b.quote, enabled: true, lastStatus: null, lastAt: null, lastReason: null }
+      else if (rule && !rule.lastStatus) rule = { ...rule, lastStatus: 'done', lastAt: Date.now() } // 다음 조회 때 서버가 실행한 것처럼
+      return r.fulfill({ json: { schedules: [], rules: rule ? [rule] : [], ...(op === 'rule_add' && { id: 3 }) } })
+    })
+    await page.route('**/api/chat', (r) => r.fulfill({ json: { text: '이렇게 규칙을 만들까요?', proposal: { type: 'rule', input: { name: '하교 후 절전', device: 'purifier', action: 'off', days: 'weekdays', time: '16:30' } } } }))
+    await appLogin(page)
+    await page.getByRole('tab', { name: 'AirChat' }).click()
+    await page.getByLabel('AirChat에 보낼 메시지').fill('평일 4시 반마다 청정기 꺼줘')
+    await page.getByRole('button', { name: '보내기' }).click()
+    await expect(page.getByText('평일 16:30').filter({ visible: true })).toBeVisible()
+    await expect(page.getByText(/PM2\.5가 35 이상이면 끄지 않아요/).filter({ visible: true })).toBeVisible() // 안전 조건은 코드가 붙인다
+    expect(ops).toEqual([]) // 누르기 전에는 저장하지 않는다
+    await page.getByRole('button', { name: '규칙 추가' }).click()
+    await expect(page.getByText('규칙을 추가했어요', { exact: false }).filter({ visible: true })).toBeVisible()
+    expect(ops).toEqual([{ op: 'rule_add', name: '하교 후 절전', quote: '평일 4시 반마다 청정기 꺼줘', device: 'purifier', action: 'off', days: 'weekdays', time: '16:30' }])
+    await expect(page.getByText('‘하교 후 절전’ 규칙대로 공기청정기를 껐어요').filter({ visible: true })).toBeVisible({ timeout: 25_000 })
+    await page.getByRole('button', { name: '내 자동화 1개' }).click()
+    await expect(page.getByText(/평일 16:30 → 공기청정기 끄기 · \d\d:\d\d 실행했어요/).filter({ visible: true })).toBeVisible()
+    await page.getByRole('button', { name: '하교 후 절전 규칙 삭제' }).click()
+    await expect(page.getByText('아직 규칙이 없어요', { exact: false }).filter({ visible: true })).toBeVisible()
+    expect(ops.at(-1)).toEqual({ op: 'rule_delete', id: 3 })
+  })
+
   test('AirChat: 서버가 안 되면 시연용 답변 대신 안내한다', async ({ page }) => {
     await serveLive(page, () => payload())
     await page.route('**/api/chat', (r) => r.fulfill({ json: {} })) // 약속과 다른 응답

@@ -44,3 +44,15 @@ test('직접 입력해서 보내면 답이 온다 (모르는 질문은 할 수 �
   await expect(visible(page.getByText('오늘 점심 메뉴 뭐야?', { exact: true }))).toBeVisible()
   await expect(visible(page.getByText(/아직 그건 잘 모르겠어요/))).toBeVisible({ timeout: 10_000 })
 })
+
+test('규칙은 "규칙 추가"를 눌러야 등록되고, 내 자동화에서 지울 수 있다', async ({ page }) => {
+  const before = await autoCount(page)
+  await visible(page.getByRole('button', { name: '시험 시간엔 청정기 꺼줘' })).first().click()
+  await visible(page.getByRole('button', { name: '규칙 추가' })).click()
+  await expect(autoButton(page)).toHaveAttribute('aria-label', `내 자동화 ${before + 1}개`)
+
+  await autoButton(page).click()
+  await visible(page.getByRole('button', { name: '시험 시간 저소음 규칙 삭제' })).click()
+  await expect(visible(page.getByRole('button', { name: '시험 시간 저소음 규칙 삭제' }))).toHaveCount(0)
+  await expect(autoButton(page)).toHaveAttribute('aria-label', `내 자동화 ${before}개`)
+})

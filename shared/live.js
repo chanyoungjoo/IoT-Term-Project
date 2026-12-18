@@ -217,8 +217,8 @@ export const HISTORY_POLL_MS = 15000; // 기록은 자주 바뀌지 않아서 15
 
 const DEVICE_NAMES = { purifier: '공기청정기', window: '창문', sim: '가상 센서' };
 const ACTION_NAMES = { on: '켜짐', off: '꺼짐', open: '열림', close: '닫힘', start: '시작', stop: '정지' };
-// user: 웹·앱 버튼, schedule: AirChat 예약, auto: 라파 Rule 엔진, device: 서버 명령 없이 창문이 움직임
-const BY_NAMES = { user: '버튼', schedule: '예약', auto: '자동', device: '현장' };
+// user: 웹·앱 버튼, schedule: AirChat 예약, rule: AirChat 반복 규칙, auto: 라파 Rule 엔진, device: 서버 명령 없이 창문이 움직임
+const BY_NAMES = { user: '버튼', schedule: '예약', rule: '규칙', auto: '자동', device: '현장' };
 
 // ms → 한국 시간 "오후 3:05"
 export const kstAt = (ms) => kstTime(new Date(ms).toISOString());

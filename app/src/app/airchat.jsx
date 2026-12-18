@@ -54,7 +54,7 @@ export default function AirChat() {
           now: Date.now(), roomId: live.view?.room.id, roomName: live.view?.room.name ?? '우리 교실', teacher: currentTeacher.name,
           sensor: v?.sensor ?? {}, purifierOn: v?.purifier?.online ? v.purifier.power : null,
           windowOpen: v?.window?.online ? v.window.open : null, timetable: '정보 없음',
-          schedules: chat.schedules.map((x) => ({ ...x, roomId: live.view?.room.id })), rules: [], draftRule: draftMsg?.card ?? null,
+          schedules: chat.schedules.map((x) => ({ ...x, roomId: live.view?.room.id })), rules: chat.rules, draftRule: draftMsg?.card ?? null,
         },
         draftMsg,
       };
@@ -121,11 +121,15 @@ export default function AirChat() {
       chat.updateMessage(m.id, { card: { ...card, status: 'dismissed' } });
     } else if (action === 'schedule:cancel') {
       chat.cancelSchedule(card.scheduleId);
+    } else if (action === 'rule:add' && live) {
+      chat.updateMessage(m.id, { card: { ...card, busy: true, error: null } });
+      const { error } = await chat.addRule(card);
+      chat.updateMessage(m.id, { card: error ? { ...card, error } : { ...card, status: 'added' } });
     } else if (action === 'rule:add') {
       chat.addRule(card);
       chat.updateMessage(m.id, { card: { ...card, status: 'added' } });
     } else if (action === 'rule:edit') {
-      setInput(`${card.threshold ?? 50} 말고 40으로 해줘`);
+      setInput(card.rule ? `${card.rule.time} 말고 ` : `${card.threshold ?? 50} 말고 40으로 해줘`); // 시각 규칙은 시각을 고친다
       inputRef.current?.focus();
     } else if (action === 'open:automations') {
       setSheet(true);
@@ -258,7 +262,7 @@ export default function AirChat() {
       <AutomationsSheet
         visible={sheet} onClose={() => setSheet(false)}
         schedules={chat.schedules} rules={chat.rules}
-        onCancel={chat.cancelSchedule} onToggle={chat.toggleRule}
+        onCancel={chat.cancelSchedule} onToggle={chat.toggleRule} onDelete={chat.deleteRule}
         live={Boolean(live)}
       />
     </View>

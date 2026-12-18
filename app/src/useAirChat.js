@@ -4,7 +4,7 @@
 // - useLiveAirChatStore: 실제 센서 모드. 저장·실행은 서버가 하고, 앱은 결과만 받아 보여 준다
 import { useEffect, useRef, useState } from 'react';
 import { automation, getPurifier, getRoomView, useDataMode } from './api';
-import { DEVICE_OBJ, GREETING, PAST, RESULT_NAME, hhmm } from './airchat';
+import { DEVICE_OBJ, GREETING, PAST, RESULT_NAME, hhmm, ruleSummary } from './airchat';
 
 const PM_BAD = 35;
 let seq = 0;
@@ -28,6 +28,19 @@ function eventFor(s) {
   return null;
 }
 
+// 서버 규칙 → 화면 모양 { id, name, summary, quote, on } + 오늘 결과 한 줄
+const LAST_TEXT = { done: '실행했어요', skipped: '실행 안 함', failed: '응답 없음', sent: '실행 중' };
+function ruleView(r) {
+  const last = r.lastStatus && r.lastAt ? ` · ${hhmm(r.lastAt)} ${LAST_TEXT[r.lastStatus]}${r.lastReason ? `: ${r.lastReason}` : ''}` : '';
+  return { id: r.id, name: r.name, quote: r.quote, on: r.enabled, summary: ruleSummary(r) + last };
+}
+// 규칙이 한 번 돌고 결과가 정해졌을 때 대화에 남길 기록
+function ruleEventFor(r) {
+  if (r.lastStatus === 'done') return { ok: true, text: `‘${r.name}’ 규칙대로 ${DEVICE_OBJ[r.device]} ${PAST[r.action]}`, sub: `${hhmm(r.lastAt)}${r.lastReason ? ` · ${r.lastReason}` : ' · 장치 응답까지 확인했어요'}` };
+  if (r.lastStatus === 'skipped' || r.lastStatus === 'failed') return { ok: false, text: `‘${r.name}’ 규칙을 실행하지 않았어요`, sub: r.lastReason };
+  return null;
+}
+
 const CHECK_MS = 5000; // 곧 실행되거나 결과를 기다리는 예약이 있을 때
 const IDLE_MS = 15000; // 그 밖에는 드물게 (서버 요청 제한: 한 주소에서 분당 120회)
 
@@ -36,7 +49,9 @@ export function useLiveAirChatStore(signedIn) {
   const on = useDataMode() === 'live' && signedIn;
   const { messages, addMessages, updateMessage, reset } = useMessages();
   const [schedules, setSchedules] = useState([]);
+  const [rules, setRules] = useState([]); // 서버 원본 (화면에는 ruleView로)
   const latest = useRef([]); // 직전 목록 (상태가 바뀐 예약을 찾는 데 쓴다)
+  const latestRules = useRef([]);
   const sent = useRef(0);
   const applied = useRef(0);
 
@@ -54,6 +69,14 @@ export function useLiveAirChatStore(signedIn) {
       });
       latest.current = body.schedules;
       setSchedules(body.schedules);
+      const next = body.rules ?? [];
+      next.forEach((r) => {
+        const before = latestRules.current.find((x) => x.id === r.id);
+        const ev = before && (before.lastStatus !== r.lastStatus || before.lastAt !== r.lastAt) && ruleEventFor(r);
+        if (ev) addMessages({ role: 'event', ...ev });
+      });
+      latestRules.current = next;
+      setRules(next);
     }
     return { id: body.id };
   };
@@ -62,7 +85,9 @@ export function useLiveAirChatStore(signedIn) {
     if (!on) {
       applied.current = sent.current; // 꺼지기 전에 보낸 요청의 결과는 버린다
       latest.current = [];
+      latestRules.current = [];
       setSchedules([]);
+      setRules([]);
       return undefined;
     }
     let last = Date.now();
@@ -84,7 +109,18 @@ export function useLiveAirChatStore(signedIn) {
       const { error } = await call({ op: 'cancel', id });
       if (error) addMessages({ role: 'event', ok: false, text: '예약을 취소하지 못했어요', sub: error });
     },
-    rules: [], // 규칙 저장은 아직 연결 전 (화면에서 잠금)
+    rules: rules.map(ruleView),
+    // 반복 규칙: 저장·실행은 서버가 한다 (server/src/automation.js)
+    addRule: (card) => call({ op: 'rule_add', name: card.name, quote: card.quote, ...card.rule }),
+    toggleRule: async (id) => {
+      const r = rules.find((x) => x.id === id);
+      const { error } = r ? await call({ op: 'rule_toggle', id, enabled: !r.enabled }) : { error: '없는 규칙이에요' };
+      if (error) addMessages({ role: 'event', ok: false, text: '규칙을 바꾸지 못했어요', sub: error });
+    },
+    deleteRule: async (id) => {
+      const { error } = await call({ op: 'rule_delete', id });
+      if (error) addMessages({ role: 'event', ok: false, text: '규칙을 지우지 못했어요', sub: error });
+    },
   };
 }
 
@@ -111,6 +147,7 @@ export function useAirChatStore({ demo, edits, setEdits, windowEdits, setWindowO
   const addRule = (card) =>
     setRules((list) => [...list.filter((r) => r.id !== card.id), { ...card, on: true, createdAt: Date.now() }]);
   const toggleRule = (id) => setRules((list) => list.map((r) => (r.id === id ? { ...r, on: !r.on } : r)));
+  const deleteRule = (id) => setRules((list) => list.filter((r) => r.id !== id));
 
   // 예약 실행기: 1초마다 실행할 때가 된 예약을 찾아 처리
   useEffect(() => {
@@ -155,5 +192,5 @@ export function useAirChatStore({ demo, edits, setEdits, windowEdits, setWindowO
     return () => clearInterval(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { messages, addMessages, updateMessage, schedules, addSchedule, cancelSchedule, rules, addRule, toggleRule };
+  return { messages, addMessages, updateMessage, schedules, addSchedule, cancelSchedule, rules, addRule, toggleRule, deleteRule };
 }

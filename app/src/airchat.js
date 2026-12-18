@@ -268,7 +268,7 @@ export const DEMO_TIMETABLE = '오늘 5교시(13:40~14:25) 수학 시험';
 
 const CHIPS = {
   schedule: ['예약 뭐 있어?', '청정기 왜 켜졌어?', '시험 시간엔 청정기 꺼줘'],
-  rule: ['기준을 40으로 바꿔줘', '규칙 뭐 있어?', '1분 뒤에 청정기 켜줘'],
+  rule: ['규칙 뭐 있어?', '예약 뭐 있어?', '1분 뒤에 청정기 켜줘'],
   why: ['30분 뒤에 꺼줘', '예약 뭐 있어?', '시험 시간엔 청정기 꺼줘'],
 };
 const VALID_ACTIONS = { purifier: ['on', 'off'], window: ['open', 'close'] };
@@ -361,17 +361,19 @@ function scheduleFromProposal(input, raw, ctx) {
   return { type: 'schedule', roomId: ctx.roomId, roomName: ctx.roomName, device, action, at, quote: raw, warn };
 }
 
-// 서버의 규칙 제안 → 규칙 카드
+// 서버의 규칙 제안 → 규칙 카드 (매일·평일 HH:MM). 안전 조건 문구는 서버(automation.js)가 실제로 지키는 것과 같게 코드가 붙인다
+export const DAYS_NAME = { daily: '매일', weekdays: '평일' };
+const RULE_SAFETY = {
+  off: `실내 PM2.5가 ${PM_BAD} 이상이면 끄지 않아요`,
+  on: '켠 뒤 10분이 지나면 다시 자동 제어가 판단해요 (공기가 깨끗하면 절전으로 꺼질 수 있어요)',
+  open: '실외 공기가 나쁘거나 알 수 없으면 열지 않아요',
+  close: '창문 연결이 끊겨 있으면 건너뛰어요',
+};
+export const ruleSummary = (r) => `${DAYS_NAME[r.days]} ${r.time} → ${DEVICE_NAME[r.device]} ${ACTION_NAME[r.action]}`;
+
 function ruleFromProposal(input, raw, ctx) {
-  const { name, when, device, action, exception } = input ?? {};
-  if (!name || !when || !VALID_ACTIONS[device]?.includes(action)) return null;
-  const threshold = Number((String(exception ?? '').match(/\d+/) ?? [])[0]) || null;
-  const pm = ctx.sensor.pm25;
-  const preview = device === 'purifier' && action === 'off' && threshold
-    ? (pm < threshold
-      ? `지금 상태라면 PM2.5가 ${ira(pm)} 조건이 되면 꺼져요.`
-      : `지금은 PM2.5가 ${ira(pm)} 조건이 돼도 켜 둬요.`)
-    : '서버 규칙 엔진이 연결되면 적용돼요.';
+  const { name, device, action, days, time } = input ?? {};
+  if (!name || !VALID_ACTIONS[device]?.includes(action) || !DAYS_NAME[days] || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time ?? '')) return null;
   // 같은 규칙을 고치는 중이면 처음 했던 말을 유지
   const quote = ctx.draftRule?.name === name ? ctx.draftRule.quote : raw;
   return {
@@ -379,12 +381,12 @@ function ruleFromProposal(input, raw, ctx) {
     id: `llm-${name}`, // 같은 이름이면 내 자동화에서 덮어씀
     name,
     quote,
-    when,
+    rule: { device, action, days, time }, // 서버에 등록할 값 (action 칸은 화면 문구라 따로 둔다)
+    when: `${DAYS_NAME[days]} ${time}`,
     action: `${ctx.roomName} ${DEVICE_NAME[device]} ${ACTION_NAME[action]}`,
-    except: exception || '없음',
-    summary: `${when} → ${DEVICE_NAME[device]} ${ACTION_NAME[action]}${threshold ? ` · PM2.5 ${threshold}↑이면 예외` : ''}`,
-    threshold,
-    preview,
+    except: RULE_SAFETY[action],
+    summary: ruleSummary({ device, action, days, time }),
+    preview: device === 'window' ? '시간이 되면 창문이 저절로 움직여요. 창문 주변에 손이 없게 해 주세요.' : '실행 직전에 장치 연결과 공기 상태를 한 번 더 확인해요.',
   };
 }
 
