@@ -90,6 +90,7 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 | 장치·필드 | `/api/live` 위치 | 변환 |
 |---|---|---|
 | `outdoorpm.pm25` | `outdoor.sensor.pm25` | 그대로 |
+| `outdoorpm.humidity` | `outdoor.sensor.humidity` | 가상 센서만 보내요 (8-1번). 진짜 보드는 없어서 `null`이고, 기상청 습도로 판단해요 |
 | `indoor.pm25` | `room.sensor.pm25` | 그대로 |
 | `indoor.co2` | `room.sensor.co2` | 그대로 |
 | `indoor.temperature` | `room.sensor.temperature` | 그대로 |
@@ -137,12 +138,12 @@ iot3/<장치ID>/cmd/<명령ID>/fmt/json      브로커 → 장치 (제어 명령
 
 ## 8-1. 가상 센서 (시연용 예비 수단)
 
-센서가 고장 났을 때, 라파의 Rule 엔진(`rule_engine/app.py`)이 `indoor`·`outdoorpm` **대신** 2초마다 `status`를 보내요 (1분 40초 시나리오 반복: 바깥 좋음 → 규칙 2·1, 바깥 나쁨 → 규칙 3). 값만 가짜이고 자동 제어·추천·화면은 실제 경로 그대로예요.
+센서가 고장 났을 때, 라파의 Rule 엔진(`rule_engine/app.py`)이 `indoor`·`outdoorpm` **대신** 2초마다 `status`를 보내요 (2분 10초 시나리오 반복: 바깥 좋음 → 규칙 2·1, 바깥 나쁨 → 규칙 3, 바깥 습함 → 실외 값을 공공 API로 바꿈). 값만 가짜이고 자동 제어·추천·화면은 실제 경로 그대로예요.
 
 | 방향 | 토픽 | 페이로드 |
 |---|---|---|
 | 웹·앱 → 라파 (시작·정지) | `iot3/indoor/cmd/sim/fmt/json` | `{"d": {"sim": "start", "by": "user"}}` / `"stop"` |
-| 라파 → 브로커 (값) | `indoor`·`outdoorpm`의 `status` | 평소 필드 + `"sim": 1` |
+| 라파 → 브로커 (값) | `indoor`·`outdoorpm`의 `status` | 평소 필드 + `"sim": 1` (`outdoorpm`은 `humidity`도) |
 | 라파 → 브로커 (끝) | 위와 같음 | `{"d": {"sim": 0}}` |
 
 - **자동으로 켜지지 않아요.** 사람이 웹 '장치 제어'나 앱 '설정'에서 켜야 시작하고, 10분 뒤 저절로 멈춰요.
