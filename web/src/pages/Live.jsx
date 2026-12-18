@@ -27,8 +27,12 @@ function LiveBody({ v }) {
   const pmBad = has('pm25') && sensor.pm25 >= THRESHOLDS.indoorPm25Bad
   const co2High = has('co2') && sensor.co2 >= THRESHOLDS.co2High
   const NO = '센서 미연결'
+  // 실외 온도는 기상청 값. 습도는 rules.js pickOutdoorPm이 판단에 쓰는 값과 같은 것을 보여 준다
+  const outTemp = outdoor.weather?.temperature
+  const outHum = outdoor.sensor?.humidity ?? outdoor.weather?.humidity
+  const humid = outHum >= THRESHOLDS.outdoorHumidityHigh
   const HeroIcon = HERO_ICON[v.judge?.level] ?? Unplug
-  // 카드 다섯 개의 높이와 줄이 같도록, 값이 없어도 빈 막대를 둔다
+  // 칸마다 높이와 줄이 같도록, 값이 없어도 빈 막대를 둔다
   const bar = (k, max, level, text) => <><Meter value={sensor?.[k] ?? 0} max={max} level={level} /><span>{!sensor ? NO : has(k) ? text : '데이터 없음'}</span></>
   // 기준 대비 막대: 기준값이 막대의 62% 자리에 오게 한다
   const limitOf = (k, limit, over, text) => bar(k, limit * 1.6, over ? (k === 'pm25' ? 'bad' : 'warn') : 'ok', text)
@@ -44,19 +48,33 @@ function LiveBody({ v }) {
         {v.judge && <StatusBadge level={v.judge.level}>{v.judge.label}</StatusBadge>}
       </section>
 
-      {/* 판단에 쓰는 값(실내 PM2.5·CO₂·실외 PM2.5)을 앞에, 쾌적도(온도·습도)를 뒤에 */}
-      <div className="stats-row live-stats">
-        <Stat label="실내 PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit={has('pm25') && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
-          sub={limitOf('pm25', THRESHOLDS.indoorPm25Bad, pmBad, `기준 ${THRESHOLDS.indoorPm25Bad}㎍/㎥ 미만`)} />
-        <Stat label="실내 CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit={has('co2') && 'ppm'} tone={co2High ? 'warn' : undefined}
-          sub={limitOf('co2', THRESHOLDS.co2High, co2High, `기준 ${fmt(THRESHOLDS.co2High)}ppm 미만`)} />
-        {/* 실외 센서 값인지 공공 API 값인지, 바꿨다면 왜인지 값 아래에 적는다 */}
-        <Stat label="실외 PM2.5" value={v.outPm ?? '-'} unit={v.outPm != null && '㎍/㎥'} tone={v.outState === 'bad' ? 'bad' : undefined}
-          sub={<><Meter value={v.outPm ?? 0} max={THRESHOLDS.outdoorPm25Bad * 1.6} level={v.outState === 'bad' ? 'bad' : 'ok'} /><span>{outdoorSourceText(outdoor)}</span></>} />
-        <Stat label="온도" value={has('temperature') ? sensor.temperature.toFixed(1) : '-'} unit={has('temperature') && '°C'}
-          sub={bar('temperature', 40, 'info', `적정 ${THRESHOLDS.comfortTemp.join('~')}°C`)} />
-        <Stat label="습도" value={has('humidity') ? sensor.humidity : '-'} unit={has('humidity') && '%'}
-          sub={bar('humidity', 100, 'info', `적정 ${THRESHOLDS.comfortHumidity.join('~')}%`)} />
+      {/* 실내와 실외를 나눠, 어디에서 잰 값인지 바로 보이게 한다 */}
+      <div className="live-split live-places">
+        <section className="card" aria-label="실내">
+          <h2>실내</h2>
+          <div className="stats-row live-stats">
+            <Stat label="PM2.5" value={has('pm25') ? sensor.pm25 : '-'} unit={has('pm25') && '㎍/㎥'} tone={pmBad ? 'bad' : undefined}
+              sub={limitOf('pm25', THRESHOLDS.indoorPm25Bad, pmBad, `기준 ${THRESHOLDS.indoorPm25Bad} 미만`)} />
+            <Stat label="CO₂" value={has('co2') ? fmt(sensor.co2) : '-'} unit={has('co2') && 'ppm'} tone={co2High ? 'warn' : undefined}
+              sub={limitOf('co2', THRESHOLDS.co2High, co2High, `기준 ${fmt(THRESHOLDS.co2High)} 미만`)} />
+            <Stat label="온도" value={has('temperature') ? sensor.temperature.toFixed(1) : '-'} unit={has('temperature') && '°C'}
+              sub={bar('temperature', 40, 'info', `적정 ${THRESHOLDS.comfortTemp.join('~')}`)} />
+            <Stat label="습도" value={has('humidity') ? sensor.humidity : '-'} unit={has('humidity') && '%'}
+              sub={bar('humidity', 100, 'info', `적정 ${THRESHOLDS.comfortHumidity.join('~')}`)} />
+          </div>
+        </section>
+        <section className="card" aria-label="실외">
+          <h2>실외</h2>
+          <div className="stats-row live-stats">
+            {/* 실외 센서 값인지 공공 API 값인지, 바꿨다면 왜인지 값 아래에 적는다 */}
+            <Stat label="PM2.5" value={v.outPm ?? '-'} unit={v.outPm != null && '㎍/㎥'} tone={v.outState === 'bad' ? 'bad' : undefined}
+              sub={<><Meter value={v.outPm ?? 0} max={THRESHOLDS.outdoorPm25Bad * 1.6} level={v.outState === 'bad' ? 'bad' : 'ok'} /><span>{outdoorSourceText(outdoor)}</span></>} />
+            <Stat label="온도" value={outTemp ?? '-'} unit={outTemp != null && '°C'}
+              sub={<><Meter value={Math.max(0, outTemp ?? 0)} max={40} level="info" /><span>{outTemp == null ? '데이터 없음' : '기상청'}</span></>} />
+            <Stat label="습도" value={outHum ?? '-'} unit={outHum != null && '%'} tone={humid ? 'warn' : undefined}
+              sub={<><Meter value={outHum ?? 0} max={100} level={humid ? 'warn' : 'info'} /><span>{outHum == null ? '데이터 없음' : outdoor.sensor?.humidity == null ? '기상청' : v.virtual ? '가상 센서' : '실외 센서'}</span></>} />
+          </div>
+        </section>
       </div>
 
       <div className="device-pair compact"><LiveDeviceCards purifier={v.purifier} win={v.window} windowRec={v.windowRec} /></div>

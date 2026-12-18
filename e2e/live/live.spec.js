@@ -14,6 +14,9 @@ function payload({ pm25 = 42, co2 = 1234, agoMs = 0 } = {}) {
   return { ...s, room: { ...s.room, name: '미니어처 교실', sensor: { ...s.room.sensor, pm25, co2, measuredAt } } }
 }
 
+// 웹 대시보드의 수치 한 칸 (place: 실내 | 실외)
+const stat = (page, place, label) => page.getByRole('region', { name: place, exact: true }).locator('.stat', { has: page.locator('.stat-label', { hasText: label }) })
+
 // MQTT 연결 전 서버 응답: 실외(공공 API·날씨)만 있고 실내 센서·팬·창문·실외 센서는 null
 function outdoorOnly() {
   const s = sampleLive('2-2')
@@ -97,9 +100,9 @@ test.describe('관리자 웹 (라이브)', () => {
     await serveLive(page, () => payload())
     await webLive(page)
     await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
-    await expect(page.locator('.stat', { hasText: '실내 PM2.5' })).toContainText('42')
-    await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('1,234')
-    await expect(page.locator('.stats-row .stat-label')).toHaveText(['실내 PM2.5', '실내 CO₂', '실외 PM2.5', '온도', '습도'])
+    await expect(stat(page, '실내', 'PM2.5')).toContainText('42')
+    await expect(stat(page, '실내', 'CO₂')).toContainText('1,234')
+    await expect(page.locator('.stats-row .stat-label')).toHaveText(['PM2.5', 'CO₂', '온도', '습도', 'PM2.5', '온도', '습도']) // 실내 4칸, 실외 3칸
     await expect(page.getByText('방금 받았어요')).toBeVisible()
     await expect(page.getByRole('heading', { name: '실내 미세먼지가 높아요' })).toBeVisible() // PM2.5 42 ≥ 35 → 규칙 1
     await expect(page.getByText('공기청정기가 꺼져 있어요.')).toBeVisible() // 꺼져 있는데 '정화하고 있어요'라고 하지 않는다
@@ -196,7 +199,7 @@ test.describe('관리자 웹 (라이브)', () => {
     let pm25 = 20
     await serveLive(page, () => payload({ pm25 }))
     await webLive(page)
-    const pm = page.locator('.stat', { hasText: '실내 PM2.5' })
+    const pm = stat(page, '실내', 'PM2.5')
     await expect(pm).toContainText('20')
     pm25 = 51
     await expect(pm).toContainText('51') // 1초마다 받아 옴
@@ -210,17 +213,39 @@ test.describe('관리자 웹 (라이브)', () => {
       return p
     })
     await webLive(page)
-    const out = page.locator('.stat', { hasText: '실외 PM2.5' })
+    const out = stat(page, '실외', 'PM2.5')
     await expect(out).toContainText('공공 API (기상청 습도 92%라 센서 대신)')
     await expect(out).not.toContainText('70') // 부풀어 읽힌 센서 값은 판단에 쓰지 않는다
+    await expect(stat(page, '실외', '습도')).toContainText('92%기상청')
+  })
+
+  test('가상 센서의 실외 습도가 80%를 넘으면 공공 API 값으로 바뀌고, 실내 습도는 그대로다', async ({ page }) => {
+    let humidity = 78
+    await serveLive(page, () => {
+      const p = payload()
+      p.virtual = true
+      p.outdoor.sensor = { ...p.outdoor.sensor, pm25: 25, humidity }
+      p.outdoor.api = { ...p.outdoor.api, pm25: 13, ageMinutes: 10 }
+      p.outdoor.weather = { ...p.outdoor.weather, temperature: -2, humidity: 65 }
+      return p
+    })
+    await webLive(page)
+    await expect(stat(page, '실외', 'PM2.5')).toContainText('25㎍/㎥실외 센서')
+    await expect(stat(page, '실외', '습도')).toContainText('78%가상 센서')
+    await expect(stat(page, '실외', '온도')).toContainText('-2°C기상청')
+    const indoor = await stat(page, '실내', '습도').textContent()
+    humidity = 90
+    await expect(stat(page, '실외', 'PM2.5')).toContainText('13㎍/㎥공공 API (실외 습도 90%라 센서 대신)')
+    await expect(stat(page, '실외', '습도')).toHaveClass(/tone-warn/)
+    await expect(stat(page, '실내', '습도')).toHaveText(indoor)
   })
 
   test('실내 센서 미연결: 실외 값만 보이고 나머지는 "센서 미연결"', async ({ page }) => {
     await serveLive(page, outdoorOnly)
     await webLive(page)
     await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
-    await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('센서 미연결')
-    await expect(page.locator('.stat', { hasText: '실외 PM2.5' })).toContainText('(실외 센서 미연결)') // 왜 센서 값이 아닌지
+    await expect(stat(page, '실내', 'CO₂')).toContainText('센서 미연결')
+    await expect(stat(page, '실외', 'PM2.5')).toContainText('(실외 센서 미연결)') // 왜 센서 값이 아닌지
     await expect(page.getByText('실내 센서 연결을 기다리는 중이에요')).toBeVisible()
     await expect(page.getByText('종로구')).toHaveCount(0) // 공공 API 상세 정보는 대시보드에 보이지 않는다
     await expect(page.locator('.device-card', { hasText: '공기청정기' })).toContainText('센서 미연결')
@@ -230,9 +255,9 @@ test.describe('관리자 웹 (라이브)', () => {
   test('센서 하나만 연결: 받은 값은 보이고, 없는 값만 "데이터 없음"', async ({ page }) => {
     await serveLive(page, pmOnly)
     await webLive(page)
-    await expect(page.locator('.stat', { hasText: '실내 PM2.5' })).toContainText('17')
-    await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('데이터 없음')
-    await expect(page.locator('.stat', { hasText: '온도' })).toContainText('데이터 없음')
+    await expect(stat(page, '실내', 'PM2.5')).toContainText('17')
+    await expect(stat(page, '실내', 'CO₂')).toContainText('데이터 없음')
+    await expect(stat(page, '실내', '온도')).toContainText('데이터 없음')
     await expect(page.getByRole('heading', { name: '데이터 없음' })).toHaveCount(0) // 응답 전체를 버리지 않는다
   })
 
