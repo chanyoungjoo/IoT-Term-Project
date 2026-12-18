@@ -1,4 +1,5 @@
 // live.js 자가 검사: node --test src/live.test.js (공공 API 키 없음, 브로커 접속 없음 → 네트워크 안 씀)
+import { pickOutdoorPm } from '../../shared/rules.js';
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { isLivePayload, liveView } from '../../shared/live.js';
@@ -109,4 +110,15 @@ test('가상 센서: 켜져 있는 동안 진짜 값을 버리고, 끄면 바로
   pub('indoor', { ...real, pm25: 55, sim: 1 }, T0 + 5000);
   pub('indoor', real, T0 + 5000 + OFFLINE_MS + 1);
   assert.equal((await getLive(T0 + 5000 + OFFLINE_MS + 1)).room.sensor.pm25, 3);
+});
+
+test('가상 센서의 실외 습도: 기상청 습도보다 먼저 쓰고, 80% 이상이면 공공 API 값으로 바뀐다', async () => {
+  const pick = async (humidity, at) => {
+    pub('outdoorpm', { pm25: 60, pm10: 84, humidity, sim: 1 }, at);
+    const { sensor } = (await getLive(at)).outdoor;
+    return pickOutdoorPm({ sensor, api: { pm25: 13, ageMinutes: 10 }, weather: { humidity: 95 } });
+  };
+  const at = T0 + 60_000;
+  assert.deepEqual(await pick(50, at), { pm25: 60, source: 'sensor' }); // 비가 와도 규칙 3 장면이 그대로 나온다
+  assert.deepEqual(await pick(90, at + 2000), { pm25: 13, source: 'api' });
 });

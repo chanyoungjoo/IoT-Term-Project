@@ -112,6 +112,16 @@ class VirtualSensorTest(unittest.TestCase):
         # 창문 닫기 추천 + 규칙 3: CO2 높고 실외가 나쁜 구간
         self.assertGreaterEqual(sum(o >= app.OUTDOOR_PM25[0] for o in high) * app.SIM_SEC, 25)
 
+    def test_습한_장면은_습도를_따라_실외_값이_오르다가_기준을_넘는다(self):
+        js = (pathlib.Path(__file__).parents[1] / "shared/rules.js").read_text(encoding="utf-8")
+        limit = int(re.search(r"outdoorHumidityHigh: (\d+)", js)[1])
+        rows = [app.sim_values(t)[2:] for t in range(100, app.SIM_POINTS[-1][0], app.SIM_SEC)]  # 실외 PM2.5, 실외 습도
+        humid = [pm for pm, h in rows if h >= limit]
+        self.assertGreaterEqual(len(humid) * app.SIM_SEC, 14)  # 화면을 보며 설명할 시간
+        rising = [r for r in rows if r[1] < limit][:6]
+        self.assertEqual(rising, sorted(rising))  # 습도와 센서 값이 함께 오른다
+        self.assertLess(max(pm for pm, _ in rows), app.OUTDOOR_PM25[1])  # 라파와 화면의 판단이 갈리지 않게
+
     def test_켜져_있는_동안_진짜_센서_값은_무시한다(self):
         self.sensor.on_command({"sim": "start"})
         self.engine.on_status("indoor", {"pm25": 80})

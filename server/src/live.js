@@ -21,7 +21,7 @@ export function readRoomSensor(now = Date.now()) {
 export function readOutdoorSensor(now = Date.now()) {
   const e = getLast('outdoorpm');
   if (!isFresh(e, now)) return null;
-  return { pm25: num(e.d.pm25), humidity: null, online: true, measuredAt: iso(e.at) }; // outdoorpm은 습도를 보내지 않음
+  return { pm25: num(e.d.pm25), humidity: num(e.d.humidity), online: true, measuredAt: iso(e.at) }; // 진짜 보드는 습도를 보내지 않아 null, 가상 센서만 보낸다
 }
 
 // 공기청정기(purifier): 받은 적 없으면 null, 끊기면 마지막 값 + online:false
