@@ -420,11 +420,14 @@ th[aria-sort='ascending'] .th-sort, th[aria-sort='descending'] .th-sort { color:
 .compact .device-head { flex: 1 1 190px; min-width: 0; }
 .compact .device-note { flex-basis: 100%; }
 .compact .device-rec { flex-basis: 220px; padding: 6px 12px; font-size: 12px; line-height: 1.4; } .compact .device-rec strong { font-size: 14px; }
+.chart-tip { display: grid; gap: 4px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); font-size: 13px; color: var(--text-sub); font-variant-numeric: tabular-nums; }
+.chart-tip strong { color: var(--text); } .chart-tip span { display: flex; align-items: center; gap: 6px; } .chart-tip b { margin-left: auto; padding-left: 14px; color: var(--text); }
 .live-places { margin-bottom: 16px; }
 .live-places > .card { display: flex; flex-direction: column; padding: 18px 20px; }
 .live-places h2 { margin: 0 0 12px; font-size: 17px; }
 .live-stats { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; flex: 1; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
-.live-stats .stat, .live-stats .stat:first-child { padding: 14px; border: 0; border-radius: 12px; background: var(--bg); }
+.live-stats .stat, .live-stats .stat:first-child { padding: 14px 12px; border: 0; border-radius: 12px; background: var(--bg); }
+@media (min-width: 641px) { .live-stats:has(> :nth-child(4)) { grid-template-columns: 1fr 1.25fr 1fr 1fr; } } /* 실내: CO₂는 네 자리라 조금 넓게 */
 .live-stats .stat-value { font-size: 30px; line-height: 1.1; white-space: nowrap; }
 .live-stats .stat-value small { font-size: 13px; }
 .live-stats .stat.tone-warn { background: var(--warn-bg); }
@@ -436,8 +439,8 @@ th[aria-sort='ascending'] .th-sort, th[aria-sort='descending'] .th-sort { color:
 .rule-list .is-active .rule-no { background: var(--primary-deep); color: #fff; }
 .sim-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 16px; padding: 16px 24px; }
 .sim-card .card-head { margin: 0; } .sim-card p { margin: 0; order: 1; } .sim-card .btn-group { order: 2; margin-left: auto; }
-@media (max-width: 1350px) { .live-stats .stat, .live-stats .stat:first-child { padding: 12px 10px; } .live-stats .stat-value { font-size: 26px; } .live-stats .stat-value small { font-size: 12px; } }
-@media (min-width: 1201px) and (max-width: 1350px) { .live-stats .stat-value small { display: block; margin: 2px 0 4px; } } /* 좁은 칸에서 단위가 넘치지 않게 */
+@media (max-width: 1420px) { .live-stats .stat, .live-stats .stat:first-child { padding: 12px 10px; } .live-stats .stat-value { font-size: 26px; } .live-stats .stat-value small { font-size: 12px; } }
+@media (min-width: 1201px) and (max-width: 1420px) { .live-stats .stat-value small { display: block; margin: 2px 0 4px; } } /* 좁은 칸에서 단위가 넘치지 않게 */
 @media (max-width: 1350px) { .compact .device-card { align-content: flex-start; } .compact .device-head { flex-wrap: wrap; } .compact .device-rec { flex: 1 0 100%; } }
 .conn-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0 0 16px; padding: 0; list-style: none; font-size: 14px; color: var(--text-sub); }
 .conn-row li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; padding: 14px 20px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
