@@ -215,15 +215,14 @@ test.describe('관리자 웹 (라이브)', () => {
     await expect(out).not.toContainText('70') // 부풀어 읽힌 센서 값은 판단에 쓰지 않는다
   })
 
-  test('실내 센서 미연결: 실외 값·날씨만 보이고 나머지는 "센서 미연결"', async ({ page }) => {
+  test('실내 센서 미연결: 실외 값만 보이고 나머지는 "센서 미연결"', async ({ page }) => {
     await serveLive(page, outdoorOnly)
     await webLive(page)
     await expect(page.getByRole('heading', { name: '미니어처 교실' })).toBeVisible()
     await expect(page.locator('.stat', { hasText: '실내 CO₂' })).toContainText('센서 미연결')
     await expect(page.locator('.stat', { hasText: '실외 PM2.5' })).toContainText('(실외 센서 미연결)') // 왜 센서 값이 아닌지
     await expect(page.getByText('실내 센서 연결을 기다리는 중이에요')).toBeVisible()
-    await expect(page.getByText('측정 중단: 통신장애 · 종로구 (오후 3:00)')).toBeVisible() // UTC 06시 → 한국 시간
-    await expect(page.getByText('기온 3.7°C · 습도 92% · 비 (오후 3:00)')).toBeVisible()
+    await expect(page.getByText('종로구')).toHaveCount(0) // 공공 API 상세 정보는 대시보드에 보이지 않는다
     await expect(page.locator('.device-card', { hasText: '공기청정기' })).toContainText('센서 미연결')
     await expect(page.getByRole('alert')).toHaveCount(0) // 실내 측정 시각이 없어도 수신 시각 기준으로 '끊김' 아님
   })

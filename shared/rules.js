@@ -136,7 +136,7 @@ export function recommendWindow({ sensor, outdoor, windowOpen }) {
     return {
       action: 'open',
       title: '창문 열기를 권장해요',
-      reason: `CO₂가 ${sensor.co2.toLocaleString('ko-KR')}ppm으로 높고 바깥 공기는 괜찮아요.\n10분 정도 환기하면 기준 아래로 내려가요.`,
+      reason: `CO₂가 ${sensor.co2.toLocaleString('ko-KR')}ppm으로 높고 바깥 공기는 괜찮아요.`,
     };
   }
   return null;

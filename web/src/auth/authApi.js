@@ -15,9 +15,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms)) // 서버를 거치�
 // 관리자용 직책 (가입할 때 고름)
 export const ROLES = ['주무관', '행정실장', '교감', '정보 담당 교사']
 
-// 학교 목록 (앱과 같은 시연용 이름). AirClass가 설치된 곳은 A초등학교뿐
+// 학교 목록 (앱과 같은 시연용 이름). AirClass가 설치된 곳은 OO학교뿐
 export const SCHOOLS = [
-  { id: 'sch-1', name: 'A초등학교', addr: '서울 예시구 학교로 12', ready: true },
+  { id: 'sch-1', name: 'OO학교', addr: '서울 예시구 학교로 12', ready: true },
   { id: 'sch-2', name: 'B초등학교', addr: '서울 예시구 학교로 34', ready: false },
   { id: 'sch-3', name: 'C중학교', addr: '서울 예시구 학교로 56', ready: false },
 ]
@@ -33,7 +33,7 @@ export function searchSchools(q) {
 const accounts = [
   {
     id: DEMO_ACCOUNT.id, pw: DEMO_ACCOUNT.pw, name: currentAdmin.name, role: currentAdmin.role,
-    email: 'minsu@sen.go.kr', schoolId: 'sch-1', joinedAt: '2026-03-02', status: 'approved',
+    email: 'admin@example.com', schoolId: 'sch-1', joinedAt: '2026-03-02', status: 'approved',
   },
 ]
 const fails = {} // 아이디별 틀린 횟수 { [id]: { n, until } }
@@ -53,6 +53,12 @@ export const maskId = (id) => (id.length <= 5 ? `${id[0]}•••` : `${id.slic
 export const codeOk = (code) => code.trim() === DEMO_CODE
 
 const publicUser = (a) => ({ id: a.id, name: a.name, role: a.role, email: a.email, schoolId: a.schoolId, school: schoolName(a.schoolId) })
+
+// 브라우저에 저장된 예전 로그인 정보의 이름·학교를 지금 계정 정보로 바꾼다 (이번 탭에서 가입한 계정처럼 목록에 없으면 그대로)
+export const refreshUser = (u) => {
+  const a = accounts.find((x) => x.id === u?.id)
+  return a ? publicUser(a) : u
+}
 
 // ─── 로그인 ───
 // 결과: { ok: true, user } | { ok: false, code: 'wrong', count, max } | { code: 'locked', seconds } | { code: 'pending' }

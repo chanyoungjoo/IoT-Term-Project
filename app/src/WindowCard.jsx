@@ -48,7 +48,7 @@ export default function WindowCard({ open, online: on = true, rec, onSet, note, 
   const canPress = online && !locked;
   const t = TONE[rec ? rec.action : 'calm'];
   const state = missing ? '센서 미연결' : !online ? '연결이 끊겼어요' : open ? '열려 있어요' : '닫혀 있어요';
-  const caption = note || (rec ? '누르면 교실 창문이 바로 움직여요' : '지금은 추천이 없어요. 필요하면 직접 여닫을 수 있어요');
+  const caption = note || (online && !rec ? '지금은 추천이 없어요' : null);
 
   return (
     <View style={[s.card, shadow, t.card]}>
@@ -95,7 +95,7 @@ export default function WindowCard({ open, online: on = true, rec, onSet, note, 
           <T w={800} size={16} color={t.btnFg}>{open ? '창문 닫기' : '창문 열기'}</T>
         </PressScale>
       )}
-      <T size={12} color={t.sub} style={{ textAlign: 'center' }}>{caption}</T>
+      {caption && <T size={12} color={t.sub} style={{ textAlign: 'center' }}>{caption}</T>}
     </View>
   );
 }

@@ -5,7 +5,7 @@
 // 기본 정보
 // ─────────────────────────────────────────────
 export const school = {
-  name: '○○초등학교',
+  name: 'OO학교',
   building: '본관',
   updatedAt: '2026-11-10T09:51:00+09:00', // 화면의 "오전 9:51 기준"
 };
@@ -261,7 +261,7 @@ export const appHomeStates = {
 
 // 사용자 앱 로그인 사용자 (더미)
 export const currentTeacher = { name: 'admin', roomIds: ['2-2', 's-1'], defaultRoomId: '2-2' };
-export const currentAdmin = { name: 'admin', role: '관리자', org: '○○초등학교 행정실' };
+export const currentAdmin = { name: 'admin', role: '관리자', org: 'OO학교 행정실' };
 
 // 교실별 24시간 추이. 2학년 2반 외에는 2학년 2반 곡선을 현재값 비율로 늘이거나 줄여 만든다.
 // shortcut: 실제 기록이 아닌 모양만 비슷한 더미, FastAPI 연결 시 서버 기록으로 교체
@@ -294,7 +294,7 @@ export const controlLog = [
 // 규칙 4(ML 예측)는 이번 범위에서 빠져서 목록에 없다. 번호는 제안서와 맞추려고 그대로 둔다 (1·2·3·5).
 export const RULES = [
   { id: 1, title: '실내 PM2.5 35 이상', desc: '공기청정기 켜기, 30 아래면 끄기' },
-  { id: 2, title: 'CO₂ 1,000ppm 이상, 실외 양호', desc: '창문 열기 추천, 앱에서 눌러서 실행' },
+  { id: 2, title: 'CO₂ 1,000ppm 이상, 실외 양호', desc: '창문 열기 추천' },
   { id: 3, title: 'CO₂ 1,000ppm 이상, 실외 나쁨', desc: '창문 닫기 추천, 공기청정기 가동' },
   { id: 5, title: '모든 수치 정상', desc: '공기청정기 절전 대기' },
 ];

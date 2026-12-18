@@ -44,6 +44,14 @@ test.describe('로그인', () => {
 })
 
 test.describe('접근 제한', () => {
+  test('브라우저에 남은 예전 로그인 정보도 지금 이름·학교로 보인다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('airclass.admin', JSON.stringify({ id: 'admin', name: '예전 이름', school: '예전 학교' })))
+    await page.goto('/')
+    await expect(page.locator('.profile')).toContainText('admin')
+    await expect(page.locator('.profile')).toContainText('OO학교')
+    await expect(page.locator('.profile')).not.toContainText('예전')
+  })
+
   test('로그인하지 않고 들어가면 로그인 화면으로 보내고, 로그인 후 원래 화면으로 돌아온다', async ({ page }) => {
     await page.goto('/monitoring')
     await expect(page).toHaveURL(/\/login$/)

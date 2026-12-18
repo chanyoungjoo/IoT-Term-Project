@@ -70,7 +70,6 @@ export function LiveControl({ live }) {
         <WindowCard
           compact locked={!!pending} open={v.window?.open ?? false} online={v.window?.online} missing={!v.window} rec={v.windowRec}
           onSet={(open) => control.send('window', open ? 'open' : 'close')}
-          note="누르면 교실 창문이 바로 움직여요"
         />
       </View>
       <Card style={[s.gap, s.purifier]}>
@@ -84,7 +83,7 @@ export function LiveControl({ live }) {
         <Switch label="공기청정기 전원" value={Boolean(p?.online && p.power)} disabled={!p?.online || !!pending}
           onValueChange={(on) => control.send('purifier', on ? 'on' : 'off')} />
       </Card>
-      <T size={12} color={C.textSub} style={[s.gap, s.center]}>공기청정기를 직접 조작하면 10분 동안 자동 제어가 멈춰요.</T>
+      <T size={12} color={C.textSub} style={[s.gap, s.center]}>직접 조작하면 자동 제어가 10분 동안 멈춰요.</T>
     </Page>
   );
 }
@@ -103,7 +102,6 @@ export function VirtualSensorCard() {
         </View>
         <Switch label="가상 센서" value={on} disabled={!view || !!pending} onValueChange={(v) => control.send('sim', v ? 'start' : 'stop')} />
       </View>
-      <T size={12} color={C.textSub} style={{ lineHeight: 18 }}>센서 대신 가상 값을 보내요. 웹과 앱에 똑같이 보이고, 자동 제어는 실제로 움직여요.</T>
       {message && !message.ok && <T w={600} size={13} color={C.badText} accessibilityLiveRegion="polite">{message.text}</T>}
     </Card>
   );

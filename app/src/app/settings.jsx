@@ -51,11 +51,6 @@ export default function Settings() {
         <T w={600} size={13} color={C.textSub}>데이터</T>
         <Segmented label="데이터 모드" value={mode} onChange={setDataMode}
           options={[{ value: 'dummy', label: '시연 데이터' }, { value: 'live', label: '실제 센서' }]} />
-        <T size={12} color={C.textSub} style={{ lineHeight: 18 }}>
-          {mode === 'live'
-            ? '미니어처 교실의 실제 센서값만 보여요. AirChat 규칙과 기록은 아직 연결 전이에요.'
-            : '발표·개발용 시연 데이터예요. 실제 센서값이 아니에요.'}
-        </T>
       </Card></FadeIn>
 
       {mode === 'live' && <FadeIn delay={130}><VirtualSensorCard /></FadeIn>}
@@ -87,15 +82,12 @@ export default function Settings() {
 
       <FadeIn delay={200}><Card style={s.section}>
         <T w={600} size={13} color={C.textSub}>알림 기준값</T>
-        {limits.map(([k, v]) => (
-          <View key={k} style={[s.row, s.divider]}>
+        {limits.map(([k, v], i) => (
+          <View key={k} style={[s.row, i < limits.length - 1 && s.divider]}>
             <T size={15} style={{ flex: 1 }}>{k}</T>
             <T w={700} size={15}>{v}</T>
           </View>
         ))}
-        <T size={12} color={C.textSub} style={{ marginTop: 10, lineHeight: 18 }}>
-          기준값은 학교 행정실에서 정해요. 바꾸려면 행정실에 문의해 주세요.
-        </T>
       </Card></FadeIn>
 
       <FadeIn delay={270}><Card style={s.section}>
